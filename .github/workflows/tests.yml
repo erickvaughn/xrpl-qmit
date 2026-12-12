@@ -29,4 +29,4 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Run model test suites
-        run: python -m unittest -v qsoc_state_model test_qmit shrincs_state_model test_shrincs_state algo_transition_model test_algo_transition
+        run: python -m unittest -v qsoc_state_model test_qmit shrincs_state_model test_shrincs_state algo_transition_model test_algo_transition test_batch_rotation
