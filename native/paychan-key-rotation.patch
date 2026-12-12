@@ -1,0 +1,192 @@
+diff --git a/src/test/app/PayChan_test.cpp b/src/test/app/PayChan_test.cpp
+index 497b3a4..e858b1b 100644
+--- a/src/test/app/PayChan_test.cpp
++++ b/src/test/app/PayChan_test.cpp
+@@ -8,7 +8,10 @@
+ #include <test/jtx/credentials.h>
+ #include <test/jtx/deposit.h>
+ #include <test/jtx/flags.h>
++#include <test/jtx/noop.h>
+ #include <test/jtx/paychan.h>
++#include <test/jtx/regkey.h>
++#include <test/jtx/sig.h>
+ #include <test/jtx/ter.h>
+ #include <test/jtx/ticket.h>
+ #include <test/jtx/txflags.h>
+@@ -782,6 +785,167 @@ struct PayChan_test : public beast::unit_test::Suite
+         }
+     }
+ 
++    void
++    testClaimKeyAfterRegularKeyRotation(FeatureBitset features)
++    {
++        using namespace jtx;
++        using namespace std::literals::chrono_literals;
++
++        bool const cleanup = features[fixCleanup3_2_0];
++        for (auto const keyType : {KeyType::Secp256k1, KeyType::Ed25519})
++        {
++            testcase(
++                std::string("Channel claim key after regular-key rotation: ") +
++                (keyType == KeyType::Secp256k1 ? "secp256k1" : "ed25519") +
++                (cleanup ? ", cleanup enabled" : ", cleanup disabled"));
++            Env env{*this, features};
++            Account const alice("alice");
++            Account const bob("bob");
++            Account const oldRegular("oldRegular");
++            Account const newRegular("newRegular");
++            Account const claimKey("claimKey", keyType);
++            env.fund(XRP(10000), alice, bob);
++            env(regkey(alice, oldRegular));
++            env(fset(alice, asfDisableMaster), Sig(alice));
++
++            auto const chan = channel(alice, bob, env.seq(alice));
++            env(create(alice, bob, XRP(1000), 100s, claimKey.pk()), Sig(oldRegular));
++            env.close();
++            auto const authorized = XRP(600).value();
++            auto const signature = signClaimAuth(claimKey.pk(), claimKey.sk(), chan, authorized);
++
++            // Rotate transaction authority after the off-ledger claim was signed.
++            env(regkey(alice, newRegular), Sig(oldRegular));
++            env.close();
++            auto const account = env.le(alice);
++            BEAST_EXPECT(account && (*account)[sfRegularKey] == newRegular.id());
++            BEAST_EXPECT(account && account->isFlag(lsfDisableMaster));
++            env(noop(alice), Sig(oldRegular), Ter(tefBAD_AUTH));
++            env(noop(alice), Sig(alice), Ter(tefMASTER_DISABLED));
++            env(noop(alice), Sig(newRegular));
++
++            auto const checkChannel = [&](STAmount const& delivered) {
++                auto const entry = env.current()->read({ltPAYCHAN, chan});
++                BEAST_EXPECT(entry && PublicKey((*entry)[sfPublicKey]) == claimKey.pk());
++                BEAST_EXPECT(entry && (*entry)[sfAccount] == alice.id());
++                BEAST_EXPECT(entry && (*entry)[sfDestination] == bob.id());
++                BEAST_EXPECT(channelAmount(*env.current(), chan) == XRP(1000));
++                BEAST_EXPECT(channelBalance(*env.current(), chan) == delivered);
++            };
++            checkChannel(XRP(0));
++            auto const fee = env.current()->fees().base;
++
++            {
++                // A valid signature under the new account key is not a channel claim.
++                auto const before = env.balance(bob);
++                auto const wrongKey =
++                    signClaimAuth(newRegular.pk(), newRegular.sk(), chan, authorized);
++                env(claim(
++                        bob, chan, XRP(200).value(), authorized, Slice(wrongKey), newRegular.pk()),
++                    Ter(cleanup ? TER{tecNO_PERMISSION} : TER{temBAD_SIGNER}));
++                BEAST_EXPECT(env.balance(bob) == (cleanup ? before - fee : before));
++                checkChannel(XRP(0));
++            }
++            {
++                // The correct key cannot authorize a claim for a different channel ID.
++                auto const before = env.balance(bob);
++                auto const other = channel(alice, bob, env.seq(alice));
++                BEAST_EXPECT(other != chan);
++                auto const wrongChannel =
++                    signClaimAuth(claimKey.pk(), claimKey.sk(), other, authorized);
++                env(claim(
++                        bob,
++                        chan,
++                        XRP(200).value(),
++                        authorized,
++                        Slice(wrongChannel),
++                        claimKey.pk()),
++                    Ter(temBAD_SIGNATURE));
++                BEAST_EXPECT(env.balance(bob) == before);
++                checkChannel(XRP(0));
++            }
++            {
++                auto const before = env.balance(bob);
++                env(claim(
++                    bob, chan, XRP(200).value(), authorized, Slice(signature), claimKey.pk()));
++                BEAST_EXPECT(env.balance(bob) == before + XRP(200) - fee);
++                checkChannel(XRP(200));
++
++                auto const after = env.balance(bob);
++                env(claim(bob, chan, XRP(200).value(), authorized, Slice(signature), claimKey.pk()),
++                    Ter(tecUNFUNDED_PAYMENT));
++                BEAST_EXPECT(env.balance(bob) == after - fee);
++                checkChannel(XRP(200));
++            }
++
++            env(fset(bob, asfDepositAuth));
++            env.close();
++            {
++                // Destination authorization is sufficient despite DepositAuth.
++                auto const before = env.balance(bob);
++                env(claim(
++                    bob, chan, XRP(400).value(), authorized, Slice(signature), claimKey.pk()));
++                BEAST_EXPECT(env.balance(bob) == before + XRP(200) - fee);
++                checkChannel(XRP(400));
++            }
++            {
++                auto const beforeAlice = env.balance(alice);
++                auto const beforeBob = env.balance(bob);
++                env(claim(alice, chan, XRP(500).value()), Sig(newRegular), Ter(tecNO_PERMISSION));
++                BEAST_EXPECT(env.balance(alice) == beforeAlice - fee);
++                BEAST_EXPECT(env.balance(bob) == beforeBob);
++                checkChannel(XRP(400));
++            }
++
++            // Seal the rejection before preauthorization. Close reapplies this
++            // ledger in salted account order, so DepositPreauth can sort first
++            // and let the claim raise the channel balance to 500 XRP.
++            env.close();
++
++            // Preauthorization names the source account, not its rotated signer.
++            env(deposit::auth(bob, alice));
++            env.close();
++            {
++                auto const beforeAlice = env.balance(alice);
++                auto const beforeBob = env.balance(bob);
++                env(claim(alice, chan, XRP(500).value()), Sig(newRegular));
++                BEAST_EXPECT(env.balance(alice) == beforeAlice - fee);
++                BEAST_EXPECT(env.balance(bob) == beforeBob + XRP(100));
++                checkChannel(XRP(500));
++            }
++
++            // Seal the payment before revocation, or unauth can sort first and
++            // turn the claim back into tecNO_PERMISSION.
++            env.close();
++            env(deposit::unauth(bob, alice));
++            env.close();
++            {
++                auto const beforeAlice = env.balance(alice);
++                auto const beforeBob = env.balance(bob);
++                env(claim(alice, chan, authorized), Sig(newRegular), Ter(tecNO_PERMISSION));
++                BEAST_EXPECT(env.balance(alice) == beforeAlice - fee);
++                BEAST_EXPECT(env.balance(bob) == beforeBob);
++                checkChannel(XRP(500));
++
++                // Seal the rejection before the destination redeem. The redeem or
++                // tfClose can sort first and change this result to
++                // tecUNFUNDED_PAYMENT or tecNO_TARGET.
++                env.close();
++                env(claim(bob, chan, authorized, authorized, Slice(signature), claimKey.pk()));
++                BEAST_EXPECT(env.balance(bob) == beforeBob + XRP(100) - fee);
++                checkChannel(authorized);
++            }
++            {
++                auto const beforeAlice = env.balance(alice);
++                auto const beforeBob = env.balance(bob);
++                env(claim(bob, chan), Txflags(tfClose));
++                BEAST_EXPECT(!channelExists(*env.current(), chan));
++                BEAST_EXPECT(env.balance(alice) == beforeAlice + XRP(400));
++                BEAST_EXPECT(env.balance(bob) == beforeBob - fee);
++            }
++        }
++    }
++
+     void
+     testDepositAuthCreds()
+     {
+@@ -2282,6 +2446,8 @@ public:
+         // pre-amendment behavior, so run it with the amendment disabled.
+         FeatureBitset const all{testableAmendments() - fixCleanup3_2_0};
+         testWithFeats(all);
++        testClaimKeyAfterRegularKeyRotation(all);
++        testClaimKeyAfterRegularKeyRotation(all | fixCleanup3_2_0);
+         testDepositAuthCreds();
+         testMetaAndOwnership(all - fixIncludeKeyletFields);
+     }
