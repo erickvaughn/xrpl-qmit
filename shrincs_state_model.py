@@ -16,12 +16,21 @@ import unittest
 # SHRINCS.md v0.2.0 sizes. This model does not compute signature bytes.
 PUBKEY_LEN = 48
 XRPL_KEY_FIELD_LEN = 49
+# xrplf/alphanet-shrincs at c9e7eeeb5e: header 0xF7, then the 48-byte key.
+SHRINCS_HEADER = 0xF7
 STATEFUL_SIG_MIN = 548
 STATEFUL_SIG_MAX = 4619
 STATELESS_SIG_LEN = 5777
 STATELESS_BUDGET = 2**40
 # UXMSS depth 31 and depth 255 in the spec's key-generation table.
 UNBALANCED_BUDGETS = (32, 256)
+# Same commit, shrincs.h: account keys are unbalanced depth 31 (32 stateful
+# signatures). Validator signing keys are depth 0 (no stateful signature).
+# The shape byte is stored, not interpreted beyond these two constants.
+XRPL_ACCOUNT_STRUCTURE = (0x00, 0x1F)
+XRPL_VALIDATOR_STRUCTURE = (0x00, 0x00)
+XRPL_ACCOUNT_BUDGET = 32
+XRPL_VALIDATOR_BUDGET = 0
 
 
 class Reject(ValueError):
@@ -78,15 +87,35 @@ def signature_size_bounds(component):
 
 
 def xrpl_key_field_len(public_key):
-    """49-byte field length stated by the XRPLF quantum-migration page.
+    """49-byte field: header 0xF7 plus the 48-byte SHRINCS key.
 
-    The page does not assign the prefix byte. This function returns the length
-    only. rippled at 53ec2bd9 does not accept this length; see
-    algo_transition_model.signing_key_accepted.
+    The migration page states the length. xrplf/alphanet-shrincs at
+    c9e7eeeb5e assigns the header. rippled at 53ec2bd9 does not accept
+    this length; see algo_transition_model.signing_key_accepted.
     """
     if not isinstance(public_key, bytes) or len(public_key) != PUBKEY_LEN:
         raise Reject('SHRINCS public key is 48 bytes')
     return XRPL_KEY_FIELD_LEN
+
+
+def xrpl_shrincs_key(public_key):
+    """49-byte inline public key used on xrplf/alphanet-shrincs."""
+    if not isinstance(public_key, bytes) or len(public_key) != PUBKEY_LEN:
+        raise Reject('SHRINCS public key is 48 bytes')
+    return bytes((SHRINCS_HEADER,)) + public_key
+
+
+def structure_budget(structure):
+    """Stateful budget of an XRPL role structure from shrincs.h.
+
+    Other shapes are rejected here. SHRINCS.md's depth-255 tree (256
+    signatures) is still a spec example; it is not one of these two roles.
+    """
+    if structure == XRPL_ACCOUNT_STRUCTURE:
+        return XRPL_ACCOUNT_BUDGET
+    if structure == XRPL_VALIDATOR_STRUCTURE:
+        return XRPL_VALIDATOR_BUDGET
+    raise Reject('not an XRPL SHRINCS role structure')
 
 
 def sequence_as_counter(sequence):
@@ -511,6 +540,75 @@ class Ledger:
         raise Reject('invalid result')
 
 
+@dataclass(frozen=True)
+class CounterRecord:
+    """One validator-keys counter file.
+
+    The file is named by the 48-byte key. The same key is also written
+    inside the file. A file whose contents name a different key is not
+    trusted.
+    """
+
+    filename_key: bytes
+    public_key: bytes
+    structure: tuple
+    next_counter: int = 0
+    exhausted: bool = False
+
+    def __post_init__(self):
+        for key in (self.filename_key, self.public_key):
+            if not isinstance(key, bytes) or len(key) != PUBKEY_LEN:
+                raise Reject('invalid public key')
+        if type(self.next_counter) is not int or self.next_counter < 0:
+            raise Reject('invalid counter')
+
+
+@dataclass(frozen=True)
+class ValidatorState:
+    """xrplf/alphanet-shrincs-validator-keys ShrincsState.h.
+
+    The next counter is written before a stateful signature is returned.
+    The model treats that returned state as the synced file. A missing
+    file, a mismatched key or structure, a lock held by someone else, a
+    failed write, or a budget of zero yields no counter: the signer uses
+    the stateless path. Creating a file that already exists is refused,
+    so a counter is not reset by generating the key again.
+    """
+
+    records: tuple = ()
+
+    def create(self, public_key, structure):
+        structure_budget(structure)
+        if any(rec.filename_key == public_key for rec in self.records):
+            raise Reject('counter file already exists')
+        rec = CounterRecord(public_key, public_key, structure, 0, False)
+        return replace(self, records=self.records + (rec,))
+
+    def take(self, public_key, structure, *, locked_by_other=False, write_ok=True):
+        """Return (state, counter or None). None means sign stateless."""
+        if locked_by_other:
+            return self, None
+        budget = structure_budget(structure)
+        rec = next((item for item in self.records if item.filename_key == public_key), None)
+        if rec is None or rec.structure != structure or rec.public_key != public_key:
+            return self, None
+        if budget == 0 or rec.exhausted or rec.next_counter >= budget:
+            return self, None
+        if not write_ok:
+            return self, None
+        # Successor is durable before the counter is handed to the signer.
+        last = rec.next_counter + 1 == budget
+        updated = replace(
+            rec,
+            next_counter=rec.next_counter + 1,
+            exhausted=last or rec.exhausted,
+        )
+        records = tuple(
+            updated if item.filename_key == public_key else item for item in self.records
+        )
+        return replace(self, records=records), rec.next_counter
+
+
 def tx_message(account, sequence, fee, body, ticket=None):
     """Distinct bytes for two attempts. The fee is inside the message."""
     ticket_s = '' if ticket is None else str(ticket)
@@ -525,6 +623,12 @@ class Tests(unittest.TestCase):
         self.assertEqual(UNBALANCED_BUDGETS, (32, 256))
         key = bytes(range(48))
         self.assertEqual(xrpl_key_field_len(key), 49)
+        field = xrpl_shrincs_key(key)
+        self.assertEqual(field[0], SHRINCS_HEADER)
+        self.assertEqual(field[1:], key)
+        self.assertEqual(len(field), 49)
+        self.assertEqual(structure_budget(XRPL_ACCOUNT_STRUCTURE), 32)
+        self.assertEqual(structure_budget(XRPL_VALIDATOR_STRUCTURE), 0)
         for bad in (b'', bytes(33), bytes(49), bytes(47)):
             with self.assertRaises(Reject):
                 xrpl_key_field_len(bad)

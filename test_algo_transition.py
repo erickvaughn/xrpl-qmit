@@ -11,17 +11,38 @@ from algo_transition_model import (
     ALPHANET_FIRST_LEDGER,
     ALPHANET_LAST_LEDGER,
     ALPHANET_MOVES,
+    AMENDMENT_FOR,
+    FALCON_HEADER,
+    FALCON_PUBKEY_LEN,
+    FALCON_SIG_LEN,
+    KEY_ID_LEN,
+    LOCAL_INVALID_SIGNATURE,
+    MISSING_KEY_RESULT,
+    PUBLISH_NAMES,
+    PUBLISHED_FORM_HEADER,
+    REFERENCE_HEADER,
+    REFERENCE_LEN,
+    SIGNED_INPUT,
+    TES_RESULT,
     Account,
+    Blob,
+    Carriage,
     Channel,
     Family,
     Gate,
     Key,
+    OpenLedger,
     Policy,
     Reject,
+    Slot,
     World,
+    carriage_of,
+    falcon_signature_accepted,
     field_len,
     pubkey_len,
+    reference_bytes,
     signing_key_accepted,
+    stored_form,
 )
 
 
@@ -247,6 +268,91 @@ class TransitionDrill(unittest.TestCase):
         self.assertTrue(world.claim_authorized('alice-chan', 'claim-ed'))
         self.assertFalse(world.claim_authorized('alice-chan', 'other'))
         self.assertIsInstance(world.channel('alice-chan'), Channel)
+
+
+class UpstreamKeyCarriage(unittest.TestCase):
+    def test_inline_and_published_fields(self):
+        self.assertEqual(carriage_of(Family.FALCON_512), Carriage.INLINE)
+        self.assertEqual(carriage_of(Family.SHRINCS), Carriage.INLINE)
+        self.assertEqual(carriage_of(Family.ML_DSA_44), Carriage.PUBLISHED)
+        self.assertEqual(carriage_of(Family.UOV_IP), Carriage.PUBLISHED)
+        self.assertEqual(SIGNED_INPUT[Family.FALCON_512], 'raw')
+        self.assertEqual(SIGNED_INPUT[Family.SHRINCS], 'sha512-half')
+        self.assertEqual((FALCON_HEADER, FALCON_PUBKEY_LEN, FALCON_SIG_LEN), (0x09, 897, 666))
+        self.assertTrue(falcon_signature_accepted(666, 'padded'))
+        self.assertFalse(falcon_signature_accepted(666, 'compressed'))
+        self.assertFalse(falcon_signature_accepted(665, 'padded'))
+        for slot in (
+            Slot.SIGNING_PUB_KEY,
+            Slot.CHANNEL_PUBLIC_KEY,
+            Slot.MESSAGE_KEY,
+            Slot.MULTISIGN,
+            Slot.BATCH,
+            Slot.LOAN_SET,
+        ):
+            self.assertEqual(stored_form(Family.FALCON_512, slot), ('inline', 897))
+            self.assertEqual(stored_form(Family.SHRINCS, slot), ('inline', 49))
+        for family in (Family.ML_DSA_44, Family.UOV_IP):
+            self.assertIsNone(stored_form(family, Slot.CHANNEL_PUBLIC_KEY))
+            self.assertIsNone(stored_form(family, Slot.MESSAGE_KEY))
+            self.assertEqual(stored_form(family, Slot.SIGNING_PUB_KEY), ('reference', REFERENCE_LEN))
+            self.assertEqual(stored_form(family, Slot.REGULAR_KEY), ('key-id', KEY_ID_LEN))
+            self.assertEqual(stored_form(family, Slot.SIGNER_LIST), ('key-id', KEY_ID_LEN))
+        key_id = bytes(range(20))
+        ref = reference_bytes(key_id)
+        self.assertEqual(ref[0], REFERENCE_HEADER)
+        self.assertEqual(ref[1:], key_id)
+        self.assertEqual(len(ref), 21)
+        self.assertEqual(PUBLISHED_FORM_HEADER, 0xF0)
+        # Names moved. Numeric type codes are not in the model.
+        self.assertEqual(PUBLISH_NAMES['8815'], ('PQKeySet', 'PQPublicKey'))
+        self.assertEqual(PUBLISH_NAMES['alphanet-shrincs'], PUBLISH_NAMES['8815'])
+        self.assertEqual(PUBLISH_NAMES['8825'], ('PublicKeySet', 'PublishedKey'))
+        self.assertNotEqual(PUBLISH_NAMES['8815'], PUBLISH_NAMES['8825'])
+        self.assertFalse(hasattr(World, 'tx_type'))
+
+    def test_amendment_off_is_not_cached_as_a_bad_signature(self):
+        for family in (Family.FALCON_512, Family.SHRINCS):
+            with self.subTest(family=family):
+                blob = Blob('blob-1', family, b'pay')
+                ledger = OpenLedger(sequence=7)
+                ledger, result = ledger.submit(blob)
+                self.assertEqual(result, LOCAL_INVALID_SIGNATURE)
+                self.assertEqual(ledger.sequence, 7)
+                self.assertEqual(ledger.bad, frozenset())
+                self.assertNotIn(blob.blob_id, ledger.applied)
+                ledger = ledger.enable(AMENDMENT_FOR[family])
+                ledger, result = ledger.submit(blob)
+                self.assertEqual(result, TES_RESULT)
+                self.assertEqual(ledger.sequence, 8)
+                self.assertEqual(ledger.applied, (blob.blob_id,))
+
+    def test_unpublished_reference_retries_the_same_blob(self):
+        body = b'noop'
+        for branch, name in MISSING_KEY_RESULT.items():
+            with self.subTest(branch=branch):
+                blob = Blob('held', Family.UOV_IP, body, key_ref='kid')
+                ledger = OpenLedger(sequence=4, missing_name=name)
+                # The amendment for a published key is not this test. The
+                # signature already exists; the ledger entry does not.
+                ledger, result = ledger.submit(blob)
+                self.assertEqual(result, name)
+                self.assertEqual(ledger.sequence, 4)
+                self.assertEqual(ledger.bad, frozenset())
+                ledger = ledger.publish('kid')
+                ledger, result = ledger.submit(blob)
+                self.assertEqual(result, TES_RESULT)
+                self.assertEqual(ledger.sequence, 5)
+                self.assertEqual(ledger.applied, ('held',))
+                self.assertEqual(blob.body, body)
+
+    def test_a_signature_that_does_not_verify_stays_bad(self):
+        blob = Blob('forged', Family.FALCON_512, b'nope')
+        ledger = OpenLedger(sequence=1).enable(AMENDMENT_FOR[Family.FALCON_512])
+        ledger = ledger.remember_bad(blob.blob_id)
+        with self.assertRaisesRegex(Reject, 'cached bad signature'):
+            ledger.submit(blob)
+        self.assertEqual(ledger.sequence, 1)
 
 
 if __name__ == '__main__':

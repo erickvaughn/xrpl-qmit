@@ -8,6 +8,14 @@ objects, which the XRPLF quantum-migration page does not specify.
 publicKeyType in XRPLF/rippled at 53ec2bd9 returns a key type only for a
 33-byte slice. A 49-byte SHRINCS key field does not pass that check. Sizes
 below are the page's published figures, not measurements made here.
+
+Upstream PQ branches, checked separately from that pin, carry keys in two
+ways. Falcon (xrplf/falcon at f8b9b53bea) and SHRINCS (xrplf/alphanet-shrincs
+at c9e7eeeb5e) put the key inline. Dilithium (PR #8815) and UOV (PR #8825 at
+13fdd90817) publish the key once and sign with a 21-byte reference. Channel
+and MessageKey fields stay classical for those published keys. Transaction
+and ledger type codes are omitted: the names already differ across those
+branches.
 """
 
 from dataclasses import dataclass, replace
@@ -353,6 +361,209 @@ class World:
         self._require_auth(account, authority)
         acct = replace(self.account(account), master_disabled=True)
         return replace(self, accounts=_put(self.accounts, account, acct))
+
+
+class Carriage(Enum):
+    """How an upstream PQ branch carries a public key.
+
+    Classical and the inline PQ algorithms put the key bytes on the
+    signature. Dilithium and UOV publish the key once and sign with a
+    short reference. Transaction and ledger type codes are not stored:
+    PQKeySet/PQPublicKey on PR #8815 and on xrplf/alphanet-shrincs are
+    already PublicKeySet/PublishedKey on PR #8825 at 13fdd90817.
+    """
+
+    CLASSICAL = 'classical'
+    INLINE = 'inline'
+    PUBLISHED = 'published'
+
+
+class Slot(Enum):
+    SIGNING_PUB_KEY = 'SigningPubKey'
+    CHANNEL_PUBLIC_KEY = 'sfPublicKey'
+    MESSAGE_KEY = 'sfMessageKey'
+    MULTISIGN = 'multisign'
+    BATCH = 'batch'
+    LOAN_SET = 'loanSet'
+    REGULAR_KEY = 'SetRegularKey'
+    SIGNER_LIST = 'SignerList'
+
+
+# Commits checked for these constants. Not transaction type codes.
+FALCON_COMMIT = 'f8b9b53bea'
+SHRINCS_COMMIT = 'c9e7eeeb5e'
+UOV_COMMIT = '13fdd90817'
+FALCON_HEADER = 0x09
+FALCON_PUBKEY_LEN = 897
+FALCON_SIG_LEN = 666
+REFERENCE_HEADER = 0xF1
+PUBLISHED_FORM_HEADER = 0xF0
+KEY_ID_LEN = 20
+REFERENCE_LEN = 21
+LOCAL_INVALID_SIGNATURE = 'invalid-signature-local'
+TES_RESULT = 'tes'
+# Same retry, two names. #8825 uses the first; alphanet-shrincs uses the second.
+MISSING_KEY_RESULT = {
+    'uov-13fdd90817': 'terNO_PUBLISHED_KEY',
+    'alphanet-shrincs-c9e7eeeb5e': 'terNO_PQ_KEY',
+}
+# Names of the publish transaction and the ledger entry. Numbers omitted.
+PUBLISH_NAMES = {
+    '8815': ('PQKeySet', 'PQPublicKey'),
+    'alphanet-shrincs': ('PQKeySet', 'PQPublicKey'),
+    '8825': ('PublicKeySet', 'PublishedKey'),
+}
+
+CARRIAGE = {
+    Family.ED25519: Carriage.CLASSICAL,
+    Family.SECP256K1: Carriage.CLASSICAL,
+    Family.FALCON_512: Carriage.INLINE,
+    Family.SHRINCS: Carriage.INLINE,
+    Family.ML_DSA_44: Carriage.PUBLISHED,
+    Family.UOV_IP: Carriage.PUBLISHED,
+}
+
+# What the signature covers. Falcon's verify passes the message through.
+# SHRINCS verification on c9e7eeeb5e hashes SHA512-Half first.
+SIGNED_INPUT = {
+    Family.FALCON_512: 'raw',
+    Family.SHRINCS: 'sha512-half',
+}
+
+AMENDMENT_FOR = {
+    Family.FALCON_512: 'featureQuantumFalcon',
+    Family.SHRINCS: 'featureQuantumShrincs',
+}
+
+INLINE_SLOTS = (
+    Slot.SIGNING_PUB_KEY,
+    Slot.CHANNEL_PUBLIC_KEY,
+    Slot.MESSAGE_KEY,
+    Slot.MULTISIGN,
+    Slot.BATCH,
+    Slot.LOAN_SET,
+)
+# Published-once account signatures checked here. Channel and MessageKey
+# are absent on purpose: those fields stay classical.
+PUBLISHED_SLOTS = (
+    Slot.SIGNING_PUB_KEY,
+    Slot.REGULAR_KEY,
+    Slot.SIGNER_LIST,
+)
+
+
+def carriage_of(family):
+    if family not in CARRIAGE:
+        raise Reject('unknown family')
+    return CARRIAGE[family]
+
+
+def falcon_signature_accepted(length, form):
+    """Only the 666-byte padded form. The compressed form is rejected.
+
+    xrplf/falcon at f8b9b53bea rejects it so one signature cannot be
+    rewritten into another transaction id.
+    """
+    return length == FALCON_SIG_LEN and form == 'padded'
+
+
+def stored_form(family, slot):
+    """Bytes a field holds, or None when that field rejects the family.
+
+    Return is (kind, length). Length None means an account id, which is
+    not the raw public key. A published key's SetRegularKey and
+    SignerList entries are the 20-byte key id. Its SigningPubKey is the
+    21-byte reference 0xF1 || keyId.
+    """
+    if not isinstance(slot, Slot):
+        raise Reject('unknown slot')
+    kind = carriage_of(family)
+    if kind is Carriage.CLASSICAL:
+        if slot in (Slot.REGULAR_KEY, Slot.SIGNER_LIST):
+            return ('account-id', None)
+        return ('inline', CLASSICAL_FIELD_LEN)
+    if kind is Carriage.INLINE:
+        if slot not in INLINE_SLOTS:
+            return None
+        if family is Family.FALCON_512:
+            return ('inline', FALCON_PUBKEY_LEN)
+        if family is Family.SHRINCS:
+            return ('inline', SHRINCS_FIELD_LEN)
+        raise Reject('unknown inline family')
+    if slot not in PUBLISHED_SLOTS:
+        return None
+    if slot is Slot.SIGNING_PUB_KEY:
+        return ('reference', REFERENCE_LEN)
+    return ('key-id', KEY_ID_LEN)
+
+
+def reference_bytes(key_id):
+    """21-byte account reference: 0xF1 and a 20-byte key id."""
+    if not isinstance(key_id, bytes) or len(key_id) != KEY_ID_LEN:
+        raise Reject('key id is 20 bytes')
+    return bytes((REFERENCE_HEADER,)) + key_id
+
+
+@dataclass(frozen=True)
+class Blob:
+    """One signed transaction blob. Resubmitting it does not re-sign."""
+
+    blob_id: str
+    family: Family
+    body: bytes
+    key_ref: str | None = None
+
+    def __post_init__(self):
+        if not self.blob_id or not isinstance(self.body, bytes) or not self.body:
+            raise Reject('invalid blob')
+        if carriage_of(self.family) is Carriage.PUBLISHED and not self.key_ref:
+            raise Reject('published key needs a reference')
+
+
+@dataclass(frozen=True)
+class OpenLedger:
+    """Amendment and published-key retries. No transaction type code.
+
+    A PQ signature refused because its amendment is off is not remembered
+    as a bad signature. A reference to a key that is not published yet is
+    not remembered as a bad signature either. The same blob applies once
+    the amendment is on, or once the key is published.
+    """
+
+    sequence: int
+    amendments: frozenset = frozenset()
+    published: frozenset = frozenset()
+    bad: frozenset = frozenset()
+    applied: tuple = ()
+    missing_name: str = 'terNO_PUBLISHED_KEY'
+
+    def __post_init__(self):
+        if type(self.sequence) is not int or self.sequence < 0:
+            raise Reject('invalid sequence')
+        if self.missing_name not in MISSING_KEY_RESULT.values():
+            raise Reject('unknown missing-key result')
+
+    def enable(self, amendment):
+        return replace(self, amendments=self.amendments | frozenset((amendment,)))
+
+    def publish(self, key_ref):
+        return replace(self, published=self.published | frozenset((key_ref,)))
+
+    def remember_bad(self, blob_id):
+        """A signature that does not verify. Distinct from the two retries."""
+        return replace(self, bad=self.bad | frozenset((blob_id,)))
+
+    def submit(self, blob):
+        if blob.blob_id in self.bad:
+            raise Reject('cached bad signature')
+        if blob.family in AMENDMENT_FOR and AMENDMENT_FOR[blob.family] not in self.amendments:
+            return self, LOCAL_INVALID_SIGNATURE
+        if blob.key_ref is not None and blob.key_ref not in self.published:
+            return self, self.missing_name
+        return (
+            replace(self, sequence=self.sequence + 1, applied=self.applied + (blob.blob_id,)),
+            TES_RESULT,
+        )
 
 
 def alphanet_rows_are_consistent():

@@ -25,3 +25,7 @@ QMIT-23,Compromise and retirement,Both paths stop until a new key exists; a veri
 QMIT-24,Five labelled algorithm moves without a chain reset,Ledger index advances; non-33-byte account keys are rejected at the pinned commit,Pass,Not a rippled test
 QMIT-25,PayChannel public key across later account rotations,Creation key survives unless the candidate retire policy stops new claims,Pass (model). Native suite already covers one classical rotation,No new native case
 QMIT-26,33-byte classical key vs 49-byte SHRINCS field,publicKeyType at 53ec2bd9 accepts only 33-byte keys,Pass (model of that check),Not added to the native patch
+QMIT-27,Memory-only counter state,A restart or second instance of one key repeats a counter; verification does not see it,Pass,Not a rippled test
+QMIT-28,validator-keys counter file,Missing mismatched or locked state signs stateless; the next counter is written first,Pass,Not a rippled test
+QMIT-29,Inline Falcon and SHRINCS vs published Dilithium and UOV,Channel and MessageKey stay classical for published keys; inline keys use the listed fields,Pass,Not a rippled test
+QMIT-30,Amendment off and unpublished key reference,The same signed blob applies after the amendment or after publication; neither miss is cached as bad,Pass,Not a rippled test

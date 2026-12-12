@@ -4,6 +4,7 @@ The ledger model applies one named result at a time. It does not sign and it
 does not store a counter. The signer model is the only place a counter moves.
 """
 
+from dataclasses import replace
 import unittest
 
 from shrincs_state_model import (
@@ -13,9 +14,13 @@ from shrincs_state_model import (
     Reject,
     ResultClass,
     Signer,
+    ValidatorState,
+    XRPL_ACCOUNT_STRUCTURE,
+    XRPL_VALIDATOR_STRUCTURE,
     audit,
     sequence_as_counter,
     tx_message,
+    verifier_sees_reuse,
 )
 
 KEY = bytes([11]) * 48
@@ -236,6 +241,42 @@ class XrplCounterFailures(unittest.TestCase):
                 (a.key_id, a.counter, a.message),
                 (b.key_id, b.counter, b.message),
             ])
+
+
+class CounterFileState(unittest.TestCase):
+    def test_counter_file_never_hands_out_a_slot_twice(self):
+        # ShrincsState.h on xrplf/alphanet-shrincs-validator-keys.
+        key = bytes([4]) * 48
+        other = bytes([5]) * 48
+        empty = ValidatorState()
+        state, missing = empty.take(key, XRPL_ACCOUNT_STRUCTURE)
+        self.assertIsNone(missing)
+        self.assertEqual(state.records, ())
+        state = empty.create(key, XRPL_ACCOUNT_STRUCTURE)
+        with self.assertRaisesRegex(Reject, 'already exists'):
+            state.create(key, XRPL_ACCOUNT_STRUCTURE)
+        held, locked = state.take(key, XRPL_ACCOUNT_STRUCTURE, locked_by_other=True)
+        self.assertIsNone(locked)
+        self.assertEqual(held.records[0].next_counter, 0)
+        failed, unwritten = state.take(key, XRPL_ACCOUNT_STRUCTURE, write_ok=False)
+        self.assertIsNone(unwritten)
+        self.assertEqual(failed.records[0].next_counter, 0)
+        mismatched, wrong_shape = state.take(key, XRPL_VALIDATOR_STRUCTURE)
+        self.assertIsNone(wrong_shape)
+        planted = ValidatorState((
+            replace(state.records[0], public_key=other),
+        ))
+        planted, foreign = planted.take(key, XRPL_ACCOUNT_STRUCTURE)
+        self.assertIsNone(foreign)
+        state, first = state.take(key, XRPL_ACCOUNT_STRUCTURE)
+        state, second = state.take(key, XRPL_ACCOUNT_STRUCTURE)
+        self.assertEqual((first, second), (0, 1))
+        self.assertEqual(state.records[0].next_counter, 2)
+        # A validator signing key allows no stateful signature.
+        validators = empty.create(other, XRPL_VALIDATOR_STRUCTURE)
+        validators, counter = validators.take(other, XRPL_VALIDATOR_STRUCTURE)
+        self.assertIsNone(counter)
+        self.assertEqual(validators.records[0].next_counter, 0)
 
 
 if __name__ == '__main__':
