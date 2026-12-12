@@ -34,6 +34,10 @@ class Ledger:
     fees: int = 0
     payments: int = 0
 
+    def __post_init__(self):
+        # An open channel stores its public key on ledger, even before any claim.
+        object.__setattr__(self, 'exposed', self.exposed | {self.channel_key})
+
     def authorize(self, key):
         return key == self.regular or (key == self.master and not self.master_disabled)
 
