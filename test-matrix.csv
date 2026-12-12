@@ -1,0 +1,17 @@
+ID,Scenario,Expected invariant,Model status,rippled status
+QMIT-01,Rotate source account credential,Channel-specific key does not automatically rotate,Not modeled,Pending
+QMIT-02,Cutoff C-1 C C+1,No new classical anchor at or after C,Pass,Pending
+QMIT-03,Cumulative amount bounds,No redemption above ceiling or funded amount,Pass,Pending
+QMIT-04,Replay and partial claim,Delivered balance advances once,Pass,Pending
+QMIT-05,Legacy credential only,No post-cutoff anchor redemption without PQ authorization,Pass (oracle),Pending
+QMIT-06,Wrong channel or malformed signature,Reject claim,Abstract oracle only,Pending
+QMIT-07,Expired channel,No redemption; ordinary expiry refund,Pass (oracle),Pending
+QMIT-08,Previous ledger close-time boundary,Preserve existing exact expiry semantics,Not modeled,Pending
+QMIT-09,Source or destination close,Preserve existing close timing and refund rules,Abstract oracle only,Pending
+QMIT-10,Deposit restrictions,No bypass at redemption,Pass (oracle),Pending
+QMIT-11,Source voluntary payment,No duplicate payout if delivered exceeds ceiling,Pass,Pending
+QMIT-12,Early classical compromise,Registration cannot distinguish valid forgery,Limitation demonstrated in model,Pending
+QMIT-13,Fee and reserve effects,Conservation after accounting for ordinary fees,Fees not modeled,Pending
+QMIT-14,Nested authorization paths,No policy bypass,Not modeled,Pending
+QMIT-15,Settlement and reopen comparison,Prefer simpler strategy absent demonstrated continuity need,Arithmetic only,Pending
+QMIT-16,Funding and renewal after cutoff,Enforce agreed migration policy,Not modeled,Pending
