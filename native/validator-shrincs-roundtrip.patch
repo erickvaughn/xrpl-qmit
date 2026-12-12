@@ -19,8 +19,8 @@ diff --git a/src/test/protocol/STValidation_test.cpp b/src/test/protocol/STValid
 +        auto const signTime = NetClock::time_point{NetClock::duration{1}};
 +        UInt256 const ledgerHash{42};
 +
-+        auto const signedValidation = std::make_shared<STValidation>(
-+            signTime, pk, sk, nodeID, [&](STValidation& v) {
++        auto const signedValidation =
++            std::make_shared<STValidation>(signTime, pk, sk, nodeID, [&](STValidation& v) {
 +                v.setFieldU32(sfLedgerSequence, 7);
 +                v.setFieldH256(sfLedgerHash, ledgerHash);
 +            });
