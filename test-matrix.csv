@@ -8,10 +8,10 @@ QMIT-06,Wrong channel or malformed signature,Reject claim,Abstract oracle only,P
 QMIT-07,Expired channel,No redemption; ordinary expiry refund,Pass (oracle),Pending
 QMIT-08,Previous ledger close-time boundary,Preserve existing exact expiry semantics,Not modeled,Pending
 QMIT-09,Source or destination close,Preserve existing close timing and refund rules,Abstract oracle only,Pending
-QMIT-10,Deposit restrictions,No bypass at redemption,Pass (oracle),Pending
+QMIT-10,DepositAuth sender roles,Destination claims allowed; source payments require preauthorization when enabled,Pass (abstract flags; no credential lookup),Pending
 QMIT-11,Source voluntary payment,No duplicate payout if delivered exceeds ceiling,Pass,Pending
 QMIT-12,Early classical compromise,Registration cannot distinguish valid forgery,Limitation demonstrated in model,Pending
 QMIT-13,Fee and reserve effects,Conservation after accounting for ordinary fees,Fees not modeled,Pending
 QMIT-14,Nested authorization paths,No policy bypass,Not modeled,Pending
-QMIT-15,Settlement and reopen comparison,Prefer simpler strategy absent demonstrated continuity need,Arithmetic only,Pending
+QMIT-15,Settlement and reopen comparison,Prefer simpler strategy absent demonstrated continuity need,Illustrative arithmetic only; policy execution not tested,Pending
 QMIT-16,Funding and renewal after cutoff,Enforce agreed migration policy,Not modeled,Pending
