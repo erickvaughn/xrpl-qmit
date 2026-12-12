@@ -1,0 +1,386 @@
+diff --git a/src/test/app/PayChan_test.cpp b/src/test/app/PayChan_test.cpp
+index a4450cdc5..388ecf440 100644
+--- a/src/test/app/PayChan_test.cpp
++++ b/src/test/app/PayChan_test.cpp
+@@ -10,10 +10,15 @@
+ #include <test/jtx/deposit.h>
+ #include <test/jtx/fee.h>
+ #include <test/jtx/flags.h>
++#include <test/jtx/multisign.h>
++#include <test/jtx/noop.h>
+ #include <test/jtx/paychan.h>
++#include <test/jtx/regkey.h>
++#include <test/jtx/sig.h>
+ #include <test/jtx/ter.h>
+ #include <test/jtx/ticket.h>
+ #include <test/jtx/txflags.h>
++#include <test/jtx/utility.h>
+ 
+ #include <xrpld/rpc/Context.h>
+ #include <xrpld/rpc/Role.h>
+@@ -23,6 +28,7 @@
+ #include <xrpl/basics/Slice.h>
+ #include <xrpl/basics/base_uint.h>
+ #include <xrpl/basics/chrono.h>
++#include <xrpl/basics/contract.h>
+ #include <xrpl/basics/strHex.h>
+ #include <xrpl/beast/unit_test/suite.h>
+ #include <xrpl/beast/utility/Zero.h>
+@@ -38,12 +44,14 @@
+ #include <xrpl/protocol/KeyType.h>
+ #include <xrpl/protocol/LedgerFormats.h>
+ #include <xrpl/protocol/PQPublicKey.h>
++#include <xrpl/protocol/Protocol.h>
+ #include <xrpl/protocol/PublicKey.h>
+ #include <xrpl/protocol/SField.h>
+ #include <xrpl/protocol/STAmount.h>
+ #include <xrpl/protocol/SecretKey.h>
+ #include <xrpl/protocol/Seed.h>
+ #include <xrpl/protocol/SeqProxy.h>
++#include <xrpl/protocol/Sign.h>
+ #include <xrpl/protocol/TER.h>
+ #include <xrpl/protocol/TxFlags.h>
+ #include <xrpl/protocol/jss.h>
+@@ -67,6 +75,65 @@
+ namespace xrpl::test {
+ using namespace jtx::paychan;
+ 
++namespace {
++
++// Msig signs with derivePublicKey(KeyType). That function has no UOV case.
++// This helper signs with the public key the account already holds, which for
++// UOV is the 21-byte account reference.
++class PQMsig
++{
++public:
++    jtx::Account account;
++
++    void
++    operator()(jtx::Env&, jtx::JTx& jt) const
++    {
++        auto const signer = account;
++        jt.mainSigners.emplace_back([signer](jtx::Env& env, jtx::JTx& jtx) {
++            jtx.jv[sfSigningPubKey] = "";
++            auto const st = jtx::parse(jtx.jv);
++            auto const prefix =
++                signingPrefix(SignatureRole::Transaction, true, env.current()->rules());
++            Serializer const data{buildMultiSigningData(st, signer.id(), prefix)};
++            auto const sig = xrpl::sign(signer.pk(), signer.sk(), data.slice());
++            auto& jo = jtx.jv[sfSigners][std::size_t{0}][sfSigner.getJsonName()];
++            jo[jss::Account] = signer.human();
++            jo[jss::SigningPubKey] = strHex(signer.pk().slice());
++            jo[sfTxnSignature.jsonName] = strHex(Slice{sig.data(), sig.size()});
++        });
++    }
++};
++
++// One UOV key form for every PQKeySet in this suite. Account caches the
++// reference; generating the 46,593-byte form again for each Env is avoided.
++Blob const&
++cachedUovKeyForm()
++{
++    static Blob const form = [] {
++        jtx::Account const account{"pqUov", KeyType::UOV};
++        auto made = pq::publicKeyFromSeed(
++            pq::KeyType::UovIp, Slice(account.sk().data(), account.sk().size()));
++        if (!made)
++            logicError("cachedUovKeyForm: publicKeyFromSeed failed");
++        return std::move(*made);
++    }();
++    return form;
++}
++
++json::Value
++publishUovKey(jtx::Account const& account)
++{
++    if (account.id() != pq::calcAccountID(makeSlice(cachedUovKeyForm())))
++        logicError("publishUovKey: account is not the cached UOV key");
++    json::Value jv;
++    jv[jss::TransactionType] = jss::PQKeySet;
++    jv[jss::Account] = account.human();
++    jv[sfPQPublicKey.jsonName] = strHex(cachedUovKeyForm());
++    return jv;
++}
++
++}  // namespace
++
+ struct PayChan_test : public beast::unit_test::Suite
+ {
+     static std::pair<UInt256, SLE::const_pointer>
+@@ -2389,6 +2456,264 @@ struct PayChan_test : public beast::unit_test::Suite
+         BEAST_EXPECT(channelBalance(*env.current(), chan) == XRP(0));
+     }
+ 
++    // Which post-quantum account key is installed after the channel exists.
++    enum class PQFamily { Falcon, Shrincs, Uov };
++
++    static char const*
++    pqFamilyName(PQFamily family)
++    {
++        switch (family)
++        {
++            case PQFamily::Falcon:
++                return "Falcon";
++            case PQFamily::Shrincs:
++                return "SHRINCS";
++            case PQFamily::Uov:
++                return "UOV";
++        }
++        return "unknown";
++    }
++
++    static jtx::Account
++    pqFamilyAccount(PQFamily family)
++    {
++        switch (family)
++        {
++            case PQFamily::Falcon:
++                return {"pqFalcon", KeyType::Falcon};
++            case PQFamily::Shrincs:
++                return {"pqShrincs", KeyType::Shrincs};
++            case PQFamily::Uov:
++                return {"pqUov", KeyType::UOV};
++        }
++        return {"pqUov", KeyType::UOV};
++    }
++
++    // A classical channel claim stays valid after the source account moves to a
++    // PQ regular key or a PQ signer list and disables its master key. The new
++    // key can sign for the account. It cannot authorize an off-ledger claim on
++    // the channel, because sfPublicKey is still the key from creation.
++    //
++    // Env::close() runs at each transaction boundary. CanonicalTXSet orders a
++    // closing ledger by a salted account key, so transactions from two accounts
++    // in one open ledger can apply in a different order than they were submitted.
++    void
++    testClassicalClaimAfterPQAccountChange(FeatureBitset features, bool signerList)
++    {
++        using namespace jtx;
++        using namespace std::literals::chrono_literals;
++
++        bool const cleanup = features[fixCleanup3_2_0];
++        if (!BEAST_EXPECT(
++                features[featureQuantumFalcon] && features[featureQuantumShrincs] &&
++                features[featureQuantumUOV]))
++            return;
++
++        for (auto const claimType : {KeyType::Secp256k1, KeyType::Ed25519})
++        {
++            for (auto const family : {PQFamily::Falcon, PQFamily::Shrincs, PQFamily::Uov})
++            {
++                testcase(
++                    std::string(
++                        signerList ? "Classical claim after PQ signer list: "
++                                   : "Classical claim after PQ regular key: ") +
++                    (claimType == KeyType::Secp256k1 ? "secp256k1, " : "ed25519, ") +
++                    pqFamilyName(family) + (cleanup ? ", cleanup enabled" : ", cleanup disabled"));
++
++                Env env{*this, features};
++                Account const alice{"alice"};
++                Account const bob{"bob"};
++                Account const pq = pqFamilyAccount(family);
++                Account const claimKey{
++                    claimType == KeyType::Secp256k1 ? "claimSecp" : "claimEd", claimType};
++                env.memoize(pq);
++                if (family == PQFamily::Uov)
++                    env.fund(XRP(10000), alice, bob, noripple(pq));
++                else
++                    env.fund(XRP(10000), alice, bob);
++                env.close();
++                auto const fee = env.current()->fees().base;
++
++                if (family == PQFamily::Uov)
++                {
++                    env(publishUovKey(pq),
++                        Fee{env.current()->fees().base +
++                            XRPAmount{static_cast<std::int64_t>(
++                                pq::publicKeyBytes(pq::KeyType::UovIp) + 2)}});
++                    env.close();
++                    if (!BEAST_EXPECT(env.le(keylet::pqPublicKey(pq.id()))))
++                        continue;
++                }
++
++                auto const chan = channel(alice, bob, env.seq(alice));
++                env(create(alice, bob, XRP(1000), 100s, claimKey.pk()));
++                env.close();
++                if (!BEAST_EXPECT(channelExists(*env.current(), chan)))
++                    continue;
++
++                // Signed before the account key changes.
++                auto const authorized = XRP(1000);
++                auto const signature =
++                    signClaimAuth(claimKey.pk(), claimKey.sk(), chan, authorized);
++
++                if (signerList)
++                    env(signers(alice, 1, {{pq, 1}}));
++                else
++                    env(regkey(alice, pq));
++                env.close();
++
++                // Disabling the master key requires a signature from that key.
++                env(fset(alice, asfDisableMaster), Sig(alice));
++                env.close();
++
++                auto const root = env.le(alice);
++                if (!BEAST_EXPECT(root && root->isFlag(lsfDisableMaster)))
++                    continue;
++                // Copy the fields out before the next transaction. A later apply
++                // can replace the open ledger and invalidate this SLE.
++                bool const hasRegular = root->isFieldPresent(sfRegularKey);
++                AccountID regular;
++                if (hasRegular)
++                    regular = root->getAccountID(sfRegularKey);
++                AccountID listed;
++                if (signerList)
++                {
++                    auto const list = env.le(keylet::signerList(alice.id()));
++                    if (!BEAST_EXPECT(list))
++                        continue;
++                    auto const& entries = list->getFieldArray(sfSignerEntries);
++                    if (!BEAST_EXPECT(entries.size() == 1))
++                        continue;
++                    listed = entries[0].getAccountID(sfAccount);
++                }
++
++                env(noop(alice), Sig(alice), Ter(tefMASTER_DISABLED));
++                if (signerList)
++                {
++                    BEAST_EXPECT(!hasRegular);
++                    BEAST_EXPECT(listed == pq.id());
++                    env(noop(alice), PQMsig{pq}, Fee(2 * fee));
++                }
++                else
++                {
++                    BEAST_EXPECT(hasRegular && regular == pq.id());
++                    env(noop(alice), Sig(pq));
++                }
++                env.close();
++
++                auto const channelStillClassical = [&] {
++                    auto const entry = env.le(Keylet{ltPAYCHAN, chan});
++                    if (!BEAST_EXPECT(entry))
++                        return false;
++                    // getFieldVL returns a temporary. Keep it, or the slice dangles.
++                    auto const stored = entry->getFieldVL(sfPublicKey);
++                    auto const sameKey = makeSlice(stored) == claimKey.pk().slice();
++                    BEAST_EXPECT(sameKey);
++                    BEAST_EXPECT(entry->getAccountID(sfAccount) == alice.id());
++                    BEAST_EXPECT(entry->getAccountID(sfDestination) == bob.id());
++                    BEAST_EXPECT(channelAmount(*env.current(), chan) == XRP(1000));
++                    return sameKey;
++                };
++                if (!channelStillClassical())
++                    continue;
++
++                // A signature under the new key is not a claim on this channel.
++                // Falcon and SHRINCS verify, then doApply rejects the key mismatch
++                // (temBAD_SIGNATURE would mean the signature itself did not verify).
++                // enabledPublicKeyType never accepts a UOV reference, so preflight
++                // returns temMALFORMED before verification. That holds while
++                // featureQuantumUOV is enabled.
++                auto const wrong = signClaimAuth(pq.pk(), pq.sk(), chan, authorized);
++                auto const mismatch = cleanup ? TER{tecNO_PERMISSION} : TER{temBAD_SIGNER};
++                auto const rejected = family == PQFamily::Uov ? TER{temMALFORMED} : mismatch;
++                auto const beforeReject = env.balance(bob);
++                env(claim(bob, chan, authorized, authorized, Slice(wrong), pq.pk()), Ter(rejected));
++                if (family == PQFamily::Uov || !cleanup)
++                    BEAST_EXPECT(env.balance(bob) == beforeReject);
++                else
++                    BEAST_EXPECT(env.balance(bob) == beforeReject - fee);
++                BEAST_EXPECT(channelBalance(*env.current(), chan) == XRP(0));
++                env.close();
++                if (!channelStillClassical())
++                    continue;
++
++                auto const before = env.balance(bob);
++                env(claim(bob, chan, authorized, authorized, Slice(signature), claimKey.pk()));
++                BEAST_EXPECT(channelBalance(*env.current(), chan) == authorized);
++                BEAST_EXPECT(env.balance(bob) == before + authorized - fee);
++                env.close();
++
++                auto const beforeAlice = env.balance(alice);
++                auto const beforeBob = env.balance(bob);
++                env(claim(bob, chan), Txflags(tfClose));
++                BEAST_EXPECT(!channelExists(*env.current(), chan));
++                BEAST_EXPECT(env.balance(alice) == beforeAlice);
++                BEAST_EXPECT(env.balance(bob) == beforeBob - fee);
++                env.close();
++            }
++        }
++    }
++
++    // featureQuantumFalcon and featureQuantumShrincs accept inline keys on
++    // PaymentChannelCreate and PaymentChannelClaim. A UOV account reference
++    // (0xF1 and the 20-byte key id) is not a channel public key.
++    void
++    testInlinePayChanAndUovReference()
++    {
++        using namespace jtx;
++        using namespace std::literals::chrono_literals;
++        testcase("Inline Falcon and SHRINCS claims, UOV reference rejected");
++
++        Env env{*this, testableAmendments()};
++        if (!BEAST_EXPECT(
++                env.enabled(featureQuantumFalcon) && env.enabled(featureQuantumShrincs) &&
++                env.enabled(featureQuantumUOV)))
++            return;
++
++        Account const alice{"alice"};
++        Account const bob{"bob"};
++        Account const falcon{"inlineFalcon", KeyType::Falcon};
++        Account const shrincs{"inlineShrincs", KeyType::Shrincs};
++        Account const uov = pqFamilyAccount(PQFamily::Uov);
++        env.fund(XRP(10000), alice, bob);
++        env.close();
++
++        BEAST_EXPECT(falcon.pk().size() == PublicKey::kFalconSize);
++        BEAST_EXPECT(falcon.pk().data()[0] == kFalconPublicKeyHeader);
++        BEAST_EXPECT(shrincs.pk().size() == PublicKey::kShrincsSize);
++        BEAST_EXPECT(shrincs.pk().data()[0] == kShrincsPublicKeyHeader);
++        BEAST_EXPECT(uov.pk().size() == pq::kReferenceBytes);
++        BEAST_EXPECT(uov.pk().data()[0] == pq::kReferencePrefix);
++
++        auto const pay = [&](Account const& key, std::size_t sigSize) {
++            auto const seq = env.seq(alice);
++            auto const chan = channel(alice, bob, seq);
++            env(create(alice, bob, XRP(100), 100s, key.pk()));
++            env.close();
++            auto const entry = env.le(Keylet{ltPAYCHAN, chan});
++            if (!BEAST_EXPECT(entry))
++                return;
++            BEAST_EXPECT(makeSlice(entry->getFieldVL(sfPublicKey)) == key.pk().slice());
++            auto const authorized = XRP(40);
++            auto const sig = signClaimAuth(key.pk(), key.sk(), chan, authorized);
++            BEAST_EXPECT(sig.size() == sigSize);
++            env(claim(bob, chan, authorized, authorized, Slice(sig), key.pk()));
++            env.close();
++            BEAST_EXPECT(channelBalance(*env.current(), chan) == authorized);
++        };
++        pay(falcon, PublicKey::kFalconSignatureSize);
++        pay(shrincs, PublicKey::kShrincsStatelessSignatureSize);
++
++        // Overwrite the PublicKey create() just wrote. fieldName is the same
++        // JSON member, so the classical key is not left in place.
++        auto const seq = env.seq(alice);
++        auto jv = create(alice, bob, XRP(100), 100s, alice.pk());
++        jv[sfPublicKey.fieldName] = strHex(uov.pk().slice());
++        env(jv, Ter(temMALFORMED));
++        env.close();
++        BEAST_EXPECT(!channelExists(*env.current(), channel(alice, bob, seq)));
++    }
++
+     void
+     testWithFeats(FeatureBitset features)
+     {
+@@ -2432,6 +2757,11 @@ public:
+         testAuthVerifyRPCDilithium();
+         testAuthVerifyRPCRefusesUOV();
+         testUOVPublicKey();
++        testClassicalClaimAfterPQAccountChange(all, false);
++        testClassicalClaimAfterPQAccountChange(all, true);
++        testClassicalClaimAfterPQAccountChange(all | fixCleanup3_2_0, false);
++        testClassicalClaimAfterPQAccountChange(all | fixCleanup3_2_0, true);
++        testInlinePayChanAndUovReference();
+     }
+ };
+ 
