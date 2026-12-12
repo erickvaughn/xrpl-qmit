@@ -55,6 +55,6 @@ The checker verifies initial schema, complete domain coverage, pinned reference 
 
 ## Relationship to existing research
 
-The initial criteria build on [QSOC](../XLS-QSOC-Companion-Proposal.md), [the Batch model](../BATCH-ROTATION-MODEL.md), [durable signer-state management](../DURABLE-SIGNER-STATE.md), [the existing test matrix](../test-matrix.csv) and [native test documentation](../native/README.md). No existing files or private disclosure materials are changed here.
+The initial criteria build on [QSOC](../XLS-QSOC-Companion-Proposal.md), [the Batch model](../BATCH-ROTATION-MODEL.md), [durable signer-state management](../DURABLE-SIGNER-STATE.md), [the existing test matrix](../test-matrix.csv) and [native test documentation](../native/README.md). Only the existing Python CI workflow is extended to validate the new register. No native source, protocol model, or private disclosure materials are changed.
 
 Public upstream reference points for future alignment: [XRPL Standards Discussion #295](https://github.com/XRPLF/XRPL-Standards/discussions/295), [XRPLF quantum migration experiments](https://pages.xrpl.foundation/quantum-migration/), [XRPLF/rippled](https://github.com/XRPLF/rippled) and [XRPL protocol documentation](https://xrpl.org/docs/references/protocol). This framework is a proposed QMIT research checklist, not a statement that upstream has omitted these requirements.
