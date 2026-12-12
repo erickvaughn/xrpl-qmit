@@ -6,9 +6,9 @@ C = 100
 REG = dict(ledger=C-1, cutoff=C, caller='dest', account_valid=True, claim_valid=True)
 PAY = dict(ledger=C, cutoff=C, caller='dest', pq_valid=True)
 
-def outcomes(funded, delivered, genuine):
-    """Compare idealized cutoff policies for one open, eligible channel.
-    Genuine is cumulative, not an additional amount. No fees modeled.
+def illustrative_arithmetic(funded, delivered, genuine):
+    """Arithmetic illustration only; does not execute Channel policy paths.
+    Genuine is cumulative, not an additional amount. No fees or reopening modeled.
     """
     return {
         'reject_legacy_without_anchor': (0, 0),
@@ -58,7 +58,26 @@ class MigrationInvariants(unittest.TestCase):
 
     def test_deposit_restriction(self):
         c = Channel(10,2).register(6,**REG)
-        with self.assertRaises(Reject): c.redeem(6,**(PAY | {'deposit_allowed':False}))
+        for enabled in (False, True):
+            with self.subTest(deposit_auth=enabled):
+                n, delta = c.redeem(6, **PAY, deposit_auth=enabled)
+                self.assertEqual((n.delivered, delta), (6, 4))
+                for override in ({'caller': 'attacker'}, {'pq_valid': False}):
+                    with self.assertRaises(Reject):
+                        c.redeem(6, **(PAY | override), deposit_auth=enabled)
+                for preauthorized in (False, True):
+                    args = dict(source_authorized=True, deposit_auth=enabled,
+                                source_preauthorized=preauthorized)
+                    if enabled and not preauthorized:
+                        with self.assertRaises(Reject): c.voluntary_payment(6, **args)
+                        self.assertEqual((c.delivered, c.ceiling), (2, 6))
+                    else:
+                        n, delta = c.voluntary_payment(6, **args)
+                        self.assertEqual((n.delivered, delta), (6, 4))
+        # DepositAuth cannot grant source transaction authority.
+        with self.assertRaises(Reject):
+            c.voluntary_payment(6, source_authorized=False,
+                                deposit_auth=True, source_preauthorized=True)
 
     def test_source_voluntary_payment_above_ceiling(self):
         c = Channel(10,2).register(6,**REG)
@@ -73,8 +92,8 @@ class MigrationInvariants(unittest.TestCase):
         self.assertEqual((n.delivered,delta),(10,8))
         # This passing test documents a limitation, not a security guarantee.
 
-    def test_policy_comparison(self):
-        self.assertEqual(outcomes(10000,2000,6000),{
+    def test_illustrative_arithmetic_only(self):
+        self.assertEqual(illustrative_arithmetic(10000,2000,6000),{
             'reject_legacy_without_anchor':(0,0),
             'accept_forged_legacy':(4000,4000),
             'settle_before_cutoff':(4000,0),

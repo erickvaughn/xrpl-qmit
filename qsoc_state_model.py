@@ -25,13 +25,17 @@ class Channel:
             raise Reject('registration denied')
         return replace(self, ceiling=amount)
 
-    def redeem(self, balance, *, ledger, cutoff, caller, pq_valid, unexpired=True, deposit_allowed=True):
-        if self.closed or not unexpired or not deposit_allowed or ledger < cutoff or caller != self.destination or not pq_valid or type(balance) is not int or not self.delivered < balance <= min(self.funded, self.ceiling):
+    def redeem(self, balance, *, ledger, cutoff, caller, pq_valid, unexpired=True, deposit_auth=False):
+        # Destination-submitted claims satisfy DepositAuth themselves. The flag
+        # does not bypass the separate destination/PQ authorization checks.
+        if self.closed or not unexpired or ledger < cutoff or caller != self.destination or not pq_valid or type(balance) is not int or not self.delivered < balance <= min(self.funded, self.ceiling):
             raise Reject('redemption denied')
         return replace(self, delivered=balance), balance-self.delivered
 
-    def voluntary_payment(self, balance, *, source_authorized, unexpired=True, deposit_allowed=True):
-        if self.closed or not source_authorized or not unexpired or not deposit_allowed or type(balance) is not int or not self.delivered < balance <= self.funded:
+    def voluntary_payment(self, balance, *, source_authorized, unexpired=True, deposit_auth=False, source_preauthorized=False):
+        # Abstract distinct source/destination accounts and preauthorization.
+        # Credential lookup and amendment-specific behavior need native tests.
+        if self.closed or not source_authorized or not unexpired or (deposit_auth and not source_preauthorized) or type(balance) is not int or not self.delivered < balance <= self.funded:
             raise Reject('payment denied')
         return replace(self, delivered=balance), balance-self.delivered
 
@@ -72,7 +76,7 @@ class Tests(unittest.TestCase):
     def test_no_escalation(self):
         with self.assertRaises(Reject): self.a.redeem(10000,**self.d)
     def test_redeem_requires_pq_and_fixed_destination(self):
-        for override in (dict(pq_valid=False),dict(caller='attacker'),dict(ledger=99),dict(unexpired=False),dict(deposit_allowed=False)):
+        for override in (dict(pq_valid=False),dict(caller='attacker'),dict(ledger=99),dict(unexpired=False)):
             with self.assertRaises(Reject): self.a.redeem(6000,**(self.d|override))
     def test_voluntary_payment_beyond_anchor(self):
         c,paid=self.a.voluntary_payment(8000,source_authorized=True)
