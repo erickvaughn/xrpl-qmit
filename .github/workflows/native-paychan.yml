@@ -4,8 +4,6 @@ on:
   push:
     branches: [codex/native-paychan-regression]
     paths: ['native/**', '.github/workflows/native-paychan.yml']
-  pull_request:
-    paths: ['native/**', '.github/workflows/native-paychan.yml']
   workflow_dispatch:
 
 permissions:
