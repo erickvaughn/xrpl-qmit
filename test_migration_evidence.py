@@ -42,12 +42,13 @@ class EvidenceTests(unittest.TestCase):
 
     def test_matching_observations_not_independence(self):
         r = compare(capture(self.a), capture(self.a))
-        self.assertEqual(r["matching_fields"], 1)
+        self.assertEqual(r["matching_records"], 1)
         self.assertFalse(r["independent_provenance_verified"])
 
     def test_no_overlap(self):
         r = compare(capture(self.a), capture(self.c))
         self.assertEqual(r["common_indices"], [])
+        self.assertEqual(r["comparison_status"], "no_overlap")
 
     def test_duplicate_json_keys(self):
         with self.assertRaises(ValueError):
@@ -80,6 +81,41 @@ class EvidenceTests(unittest.TestCase):
         r = inspect(capture(self.a))
         self.assertEqual(r["reported_quorum"], 5)
         self.assertFalse(r["validator_signatures_verified"])
+
+    def test_non_json_constants(self):
+        for token in ("NaN", "Infinity", "-Infinity"):
+            with self.subTest(token=token), self.assertRaises(ValueError):
+                parse('{"ignored": ' + token + '}')
+
+    def test_uint32_index_bounds(self):
+        for value in ("4294967296", "0", "-1", "999999999999999999999"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                inspect(capture(dict(self.a, ledger_index=value)))
+        self.assertEqual(inspect(capture(dict(self.a, ledger_index="4294967295")))["first_index"],
+                         4294967295)
+
+    def test_quorum_type(self):
+        for value in (True, -1, "5", 5.5):
+            data = capture(self.a)
+            data["server_info"]["validation_quorum"] = value
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                inspect(data)
+
+    def test_metadata_type(self):
+        data = capture(self.a)
+        data["server_info"] = []
+        with self.assertRaises(ValueError):
+            inspect(data)
+
+    def test_conflicting_close_time(self):
+        r = compare(capture(self.a), capture(dict(self.a, close_time_iso="2026-12-05T01:00:01Z")))
+        self.assertEqual(r["conflicts"], [{"index": 10, "fields": ["close_time_iso"]}])
+        self.assertEqual(r["comparison_status"], "conflict")
+
+    def test_equivalent_time_offsets(self):
+        r = compare(capture(self.a), capture(dict(self.a, close_time_iso="2026-12-04T18:00:00-07:00")))
+        self.assertEqual(r["comparison_status"], "matching_overlap")
+        self.assertEqual(r["matching_records"], 1)
 
     def test_public_sparse_excerpt(self):
         # Two publicly recorded UOV drill milestones, not a complete capture.
