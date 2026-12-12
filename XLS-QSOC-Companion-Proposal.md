@@ -2,7 +2,7 @@
 
 **Status:** Unofficial community proposal for discussion; no XLS number assigned  
 **Revision:** 0.1, 2026-12-11  
-**Proposed author:** Erick (confirm preferred public name and GitHub handle before submission)  
+**Contributor:** Erick Vaughn (@erickvaughn)  
 **Category:** Amendment; companion to XRPL Standards Discussion #295  
 **Dependencies:** A deployed post-quantum authorization mechanism, an agreed legacy-signature cutoff, and secure validator authentication. No specific PQ signature algorithm is required by this proposal.
 
@@ -76,4 +76,4 @@ An executable Python state model accompanies this draft. It is not rippled, has 
 - [PaymentChannelClaim](https://xrpl.org/docs/references/protocol/transactions/types/paymentchannelclaim)
 - [XLS contribution process](https://xls.xrpl.org/contribute.html)
 
-License: proposed CC0 1.0, pending author confirmation and repository contribution requirements.
+License: ISC, as provided in the repository LICENSE file. Any future formal XLS submission must separately satisfy the upstream standards process and licensing requirements.
