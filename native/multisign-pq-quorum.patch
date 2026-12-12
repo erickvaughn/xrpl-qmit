@@ -1,0 +1,312 @@
+diff --git a/src/test/app/MultiSign_test.cpp b/src/test/app/MultiSign_test.cpp
+index f0241a0..5528677 100644
+--- a/src/test/app/MultiSign_test.cpp
++++ b/src/test/app/MultiSign_test.cpp
+@@ -22,9 +22,11 @@
+ #include <test/jtx/ticket.h>
+ #include <test/jtx/trust.h>
+ #include <test/jtx/txflags.h>
++#include <test/jtx/utility.h>
+ 
+ #include <xrpld/core/Config.h>
+ 
++#include <xrpl/basics/StringUtilities.h>
+ #include <xrpl/basics/base_uint.h>
+ #include <xrpl/basics/strHex.h>
+ #include <xrpl/beast/unit_test/suite.h>
+@@ -35,6 +37,7 @@
+ #include <xrpl/protocol/Feature.h>
+ #include <xrpl/protocol/Indexes.h>
+ #include <xrpl/protocol/KeyType.h>
++#include <xrpl/protocol/LedgerFormats.h>
+ #include <xrpl/protocol/SField.h>
+ #include <xrpl/protocol/STArray.h>
+ #include <xrpl/protocol/STTx.h>
+@@ -1581,6 +1584,274 @@ public:
+         }
+     }
+ 
++    // A SignerList that mixes classical and post-quantum signers: Ed25519, Falcon, SHRINCS
++    // and Dilithium signers count toward one quorum, and a quorum of post-quantum signers
++    // alone can act for the account.
++    void
++    testMixedPqQuorum(FeatureBitset features)
++    {
++        testcase("Mixed classical and post-quantum signer quorum");
++        using namespace jtx;
++
++        Env env{*this, features};
++        Account const alice{"alice", KeyType::Secp256k1};
++        Account const bob{"bob"};
++        Account const ed{"edSigner", KeyType::Ed25519};
++        Account const fal{"falconSigner", KeyType::Falcon};
++        Account const shr{"shrincsSigner", KeyType::Shrincs};
++        Account const dil{"dilithiumSigner", KeyType::Dilithium};
++        env.fund(XRP(1000), alice, bob);
++        env.close();
++
++        env(signers(alice, 3, {{ed, 1}, {fal, 1}, {shr, 1}, {dil, 1}}));
++        env.close();
++        env.require(Owners(alice, 1));
++        auto const sle = env.le(keylet::signerList(alice.id()));
++        if (BEAST_EXPECT(sle))
++            BEAST_EXPECT(sle->getFieldArray(sfSignerEntries).size() == 4);
++        auto const baseFee = env.current()->fees().base;
++
++        // One classical signer with Falcon and SHRINCS signers meets the quorum.
++        auto const seq = env.seq(alice);
++        env(pay(alice, bob, XRP(10)), Msig(ed, fal, shr), Fee(4 * baseFee));
++        env.close();
++        BEAST_EXPECT(env.seq(alice) == seq + 1);
++        env.require(Balance(bob, XRP(1010)));
++
++        // Below the quorum, with signers of either family, nothing changes.
++        env(pay(alice, bob, XRP(10)), Msig(fal), Fee(2 * baseFee), Ter(tefBAD_QUORUM));
++        env(pay(alice, bob, XRP(10)), Msig(ed, shr), Fee(3 * baseFee), Ter(tefBAD_QUORUM));
++        env(pay(alice, bob, XRP(10)), Msig(fal, dil), Fee(3 * baseFee), Ter(tefBAD_QUORUM));
++        env.close();
++        BEAST_EXPECT(env.seq(alice) == seq + 1);
++        env.require(Balance(bob, XRP(1010)));
++
++        // Three post-quantum signers alone meet the quorum, and so do all four signers.
++        env(pay(alice, bob, XRP(10)), Msig(fal, shr, dil), Fee(4 * baseFee));
++        env.close();
++        env(noop(alice), Msig(ed, fal, shr, dil), Fee(5 * baseFee));
++        env.close();
++        BEAST_EXPECT(env.seq(alice) == seq + 3);
++        env.require(Balance(bob, XRP(1020)));
++    }
++
++    // An account whose classical master key is disabled is controlled by its post-quantum
++    // quorum alone, and that quorum cannot remove the account's last way to sign.
++    void
++    testPqQuorumAfterMasterDisabled(FeatureBitset features)
++    {
++        testcase("Post-quantum quorum after the classical master is disabled");
++        using namespace jtx;
++
++        Env env{*this, features};
++        Account const alice{"alice", KeyType::Secp256k1};
++        Account const bob{"bob"};
++        Account const fal{"falconSigner", KeyType::Falcon};
++        Account const shr{"shrincsSigner", KeyType::Shrincs};
++        env.fund(XRP(1000), alice, bob);
++        env.close();
++
++        env(signers(alice, 2, {{fal, 1}, {shr, 1}}));
++        env.close();
++        env(fset(alice, asfDisableMaster), Sig(alice));
++        env.close();
++        BEAST_EXPECT(env.le(alice)->isFlag(lsfDisableMaster));
++        auto const baseFee = env.current()->fees().base;
++        auto const seq = env.seq(alice);
++
++        // The classical master no longer signs, and one post-quantum signer is not enough.
++        env(pay(alice, bob, XRP(10)), Sig(alice), Ter(tefMASTER_DISABLED));
++        env(pay(alice, bob, XRP(10)), Msig(shr), Fee(2 * baseFee), Ter(tefBAD_QUORUM));
++        env.close();
++        BEAST_EXPECT(env.seq(alice) == seq);
++        env.require(Balance(bob, XRP(1000)));
++
++        // The Falcon and SHRINCS quorum controls the account.
++        env(pay(alice, bob, XRP(10)), Msig(fal, shr), Fee(3 * baseFee));
++        env.close();
++        BEAST_EXPECT(env.seq(alice) == seq + 1);
++        env.require(Balance(bob, XRP(1010)));
++
++        // The quorum cannot delete the SignerList, the account's only remaining key.
++        env(signers(alice, jtx::kNone),
++            Msig(fal, shr),
++            Fee(3 * baseFee),
++            Ter(tecNO_ALTERNATIVE_KEY));
++        env.close();
++        BEAST_EXPECT(env.le(keylet::signerList(alice.id())));
++        BEAST_EXPECT(env.seq(alice) == seq + 2);
++    }
++
++    // The old mixed quorum replaces its SignerList with a weighted post-quantum list. The
++    // removed classical signers no longer count, and the new list's weights apply.
++    void
++    testSignerListRotationToPq(FeatureBitset features)
++    {
++        testcase("SignerList rotation from mixed to post-quantum signers");
++        using namespace jtx;
++
++        Env env{*this, features};
++        Account const alice{"alice", KeyType::Secp256k1};
++        Account const bob{"bob"};
++        Account const ed{"edSigner", KeyType::Ed25519};
++        Account const secp{"secpSigner", KeyType::Secp256k1};
++        Account const fal{"falconSigner", KeyType::Falcon};
++        Account const shr{"shrincsSigner", KeyType::Shrincs};
++        Account const dil{"dilithiumSigner", KeyType::Dilithium};
++        env.fund(XRP(1000), alice, bob);
++        env.close();
++
++        env(signers(alice, 2, {{ed, 1}, {secp, 1}, {fal, 1}}));
++        env.close();
++        env(fset(alice, asfDisableMaster), Sig(alice));
++        env.close();
++        auto const baseFee = env.current()->fees().base;
++
++        // The old mixed quorum (Ed25519 and Falcon) authorizes the new list.
++        env(signers(alice, 3, {{fal, 2}, {shr, 1}, {dil, 1}}), Msig(ed, fal), Fee(3 * baseFee));
++        env.close();
++        auto const sle = env.le(keylet::signerList(alice.id()));
++        if (BEAST_EXPECT(sle))
++        {
++            BEAST_EXPECT(sle->getFieldU32(sfSignerQuorum) == 3);
++            BEAST_EXPECT(sle->getFieldArray(sfSignerEntries).size() == 3);
++        }
++        env.require(Owners(alice, 1));
++        auto const seq = env.seq(alice);
++
++        // Removed classical signers are refused, alone or beside a current signer.
++        env(pay(alice, bob, XRP(10)), Msig(ed, secp), Fee(3 * baseFee), Ter(tefBAD_SIGNATURE));
++        env(pay(alice, bob, XRP(10)), Msig(ed, fal), Fee(3 * baseFee), Ter(tefBAD_SIGNATURE));
++        env(pay(alice, bob, XRP(10)), Msig(secp, shr), Fee(3 * baseFee), Ter(tefBAD_SIGNATURE));
++
++        // Falcon's weight of 2 alone, or SHRINCS and Dilithium together, is below 3.
++        env(pay(alice, bob, XRP(10)), Msig(fal), Fee(2 * baseFee), Ter(tefBAD_QUORUM));
++        env(pay(alice, bob, XRP(10)), Msig(shr, dil), Fee(3 * baseFee), Ter(tefBAD_QUORUM));
++        env.close();
++        BEAST_EXPECT(env.seq(alice) == seq);
++        env.require(Balance(bob, XRP(1000)));
++
++        // Falcon with either other post-quantum signer meets the quorum.
++        env(pay(alice, bob, XRP(10)), Msig(fal, shr), Fee(3 * baseFee));
++        env.close();
++        env(pay(alice, bob, XRP(10)), Msig(fal, dil), Fee(3 * baseFee));
++        env.close();
++        BEAST_EXPECT(env.seq(alice) == seq + 2);
++        env.require(Balance(bob, XRP(1020)));
++    }
++
++    // In a mixed quorum, a post-quantum signer whose signature does not verify for its
++    // account makes the whole transaction fail with no change to the account.
++    void
++    testPqSignerBadSignature(FeatureBitset features)
++    {
++        testcase("Bad post-quantum signature in a mixed quorum");
++        using namespace jtx;
++
++        Env env{*this, features};
++        Account const alice{"alice", KeyType::Secp256k1};
++        Account const bob{"bob"};
++        Account const ed{"edSigner", KeyType::Ed25519};
++        Account const fal{"falconSigner", KeyType::Falcon};
++        Account const shr{"shrincsSigner", KeyType::Shrincs};
++        Account const otherFal{"otherFalcon", KeyType::Falcon};
++        Account const otherShr{"otherShrincs", KeyType::Shrincs};
++        env.fund(XRP(1000), alice, bob);
++        env.close();
++
++        env(signers(alice, 2, {{ed, 1}, {fal, 1}, {shr, 1}}));
++        env.close();
++        auto const baseFee = env.current()->fees().base;
++        auto const seq = env.seq(alice);
++
++        // A listed signer that signs with another key of its own algorithm, or with a
++        // classical key, is refused.
++        env(pay(alice, bob, XRP(10)),
++            Msig(ed, Reg{fal, otherFal}),
++            Fee(3 * baseFee),
++            Ter(tefBAD_SIGNATURE));
++        env(pay(alice, bob, XRP(10)),
++            Msig(ed, Reg{shr, otherShr}),
++            Fee(3 * baseFee),
++            Ter(tefBAD_SIGNATURE));
++        env(pay(alice, bob, XRP(10)),
++            Msig(Reg{fal, ed}, shr),
++            Fee(3 * baseFee),
++            Ter(tefBAD_SIGNATURE));
++
++        // A Falcon or SHRINCS signature changed after signing fails the local checks, which
++        // name the signer.
++        for (Account const* const changed : {&fal, &shr})
++        {
++            auto jt = env.jt(pay(alice, bob, XRP(10)), Msig(ed, fal, shr), Fee(4 * baseFee));
++            for (auto& signer : jt.jv[sfSigners.jsonName])
++            {
++                auto& jo = signer[sfSigner.jsonName];
++                if (jo[jss::Account].asString() != changed->human())
++                    continue;
++                auto sig = *strUnHex(jo[sfTxnSignature.jsonName].asString());
++                sig[sig.size() / 2] ^= 0x01;
++                jo[sfTxnSignature.jsonName] = strHex(sig);
++            }
++            jt.stx = std::make_shared<STTx const>(parse(jt.jv));
++            Rpc("invalidTransaction",
++                "fails local checks: Invalid signature on account " + changed->human() + ".")(
++                env, jt);
++            env.submit(jt);
++        }
++        env.close();
++        BEAST_EXPECT(env.seq(alice) == seq);
++        env.require(Balance(bob, XRP(1000)));
++
++        // The same signers with untouched signatures succeed.
++        env(pay(alice, bob, XRP(10)), Msig(ed, fal, shr), Fee(4 * baseFee));
++        env.close();
++        BEAST_EXPECT(env.seq(alice) == seq + 1);
++        env.require(Balance(bob, XRP(1010)));
++    }
++
++    // Each post-quantum signer in a mixed quorum is gated by its own amendment: with
++    // QuantumFalcon disabled, a quorum that includes the Falcon signer is refused while a
++    // quorum of the Ed25519 and SHRINCS signers succeeds.
++    void
++    testMixedQuorumAmendmentGating(FeatureBitset features)
++    {
++        testcase("Mixed quorum with one post-quantum amendment disabled");
++        using namespace jtx;
++
++        Env env{*this, features - featureQuantumFalcon};
++        Account const alice{"alice", KeyType::Secp256k1};
++        Account const bob{"bob"};
++        Account const ed{"edSigner", KeyType::Ed25519};
++        Account const fal{"falconSigner", KeyType::Falcon};
++        Account const shr{"shrincsSigner", KeyType::Shrincs};
++        env.fund(XRP(1000), alice, bob);
++        env.close();
++
++        // A SignerList names accounts, so it can list the Falcon signer before activation.
++        env(signers(alice, 2, {{ed, 1}, {fal, 1}, {shr, 1}}));
++        env.close();
++        auto const baseFee = env.current()->fees().base;
++        auto const seq = env.seq(alice);
++
++        env(pay(alice, bob, XRP(10)),
++            Msig(ed, fal),
++            Fee(3 * baseFee),
++            Rpc("invalidTransaction", "fails local checks: Invalid signature."));
++        env(pay(alice, bob, XRP(10)),
++            Msig(fal, shr),
++            Fee(3 * baseFee),
++            Rpc("invalidTransaction", "fails local checks: Invalid signature."));
++        env.close();
++        BEAST_EXPECT(env.seq(alice) == seq);
++        env.require(Balance(bob, XRP(1000)));
++
++        env(pay(alice, bob, XRP(10)), Msig(ed, shr), Fee(3 * baseFee));
++        env.close();
++        BEAST_EXPECT(env.seq(alice) == seq + 1);
++        env.require(Balance(bob, XRP(1010)));
++    }
++
+     void
+     testAll(FeatureBitset features)
+     {
+@@ -1612,6 +1883,12 @@ public:
+ 
+         testAll(all);
+ 
++        testMixedPqQuorum(all);
++        testPqQuorumAfterMasterDisabled(all);
++        testSignerListRotationToPq(all);
++        testPqSignerBadSignature(all);
++        testMixedQuorumAmendmentGating(all);
++
+         testSignerListSetFlags(all - fixInvalidTxFlags);
+         testSignerListSetFlags(all);
+ 
