@@ -43,3 +43,5 @@ The GitHub Actions workflow uploads tool versions, resolved dependency graph, fe
 Native build execution is pending. Local checks verify patch applicability, C++ formatting, and whitespace; these do not establish that the code compiles or that the native tests pass. The local Windows environment lacks a C++ toolchain and WSL, so native execution uses GitHub Actions.
 
 No PQ branch, classical-signature retirement, `lsfForceQuantum`, anchoring implementation, or live network is tested. This is a conventional payment-channel regression baseline, not evidence that QSOC is necessary or that a vulnerability exists.
+
+SHRINCS signer state and multi-algorithm account transitions are modeled in Python (`shrincs_state_model.py`, `algo_transition_model.py`). They are not part of this patch. The patch remains limited to 33-byte secp256k1 and Ed25519 claim keys.

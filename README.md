@@ -12,6 +12,7 @@ Independent research and regression-test development for post-quantum migration 
 | Resource | Purpose |
 | --- | --- |
 | [QSOC companion proposal](XLS-QSOC-Companion-Proposal.md) | Candidate claim continuity policy, with alternatives and limitations |
+| [SHRINCS signer requirements](SHRINCS-XRPL-Signer-Requirements.md) | Off-ledger counter rules, and why XRPL sequence fields are not that counter |
 | [Test matrix](test-matrix.csv) | Model coverage and pending native regression cases |
 | [Engineering roadmap](ROADMAP.md) | Maintainer alignment, native baseline, comparison and upstream contribution |
 | [Contributing](CONTRIBUTING.md) | Reproduction, evidence and review requirements |
@@ -22,10 +23,20 @@ The [first CI run](https://github.com/erickvaughn/xrpl-qmit/actions/runs/4894748
 ## Run
 
 ```sh
-python -m unittest -v qsoc_state_model test_qmit
+python -m unittest -v qsoc_state_model test_qmit shrincs_state_model test_shrincs_state algo_transition_model test_algo_transition
 ```
 
-20 unit tests, including 2,145 bounded claim/amount combinations in one test. The older 12 QSOC tests are preserved. These are model-level tests, not actual rippled regression tests. The model abstracts signatures, account policy, expiry, and closure into boolean inputs. The comparison (`test_illustrative_arithmetic_only`) checks arithmetic only; it does not execute competing policy paths, reopen channels, benchmark performance, or simulate real users. DepositAuth coverage distinguishes destination-submitted claims from source-submitted payments using abstract flags; credential lookup and amendment-specific behavior require native tests.
+63 unit tests, including 2,145 bounded claim/amount combinations in one test. The older 12 QSOC tests are preserved. These are model-level tests, not rippled regression tests. The QSOC model abstracts signatures, account policy, expiry, and closure into boolean inputs. The comparison (`test_illustrative_arithmetic_only`) checks arithmetic only; it does not execute competing policy paths, reopen channels, benchmark performance, or simulate real users. DepositAuth coverage distinguishes destination-submitted claims from source-submitted payments using abstract flags; credential lookup and amendment-specific behavior require native tests.
+
+## Signer state and algorithm transitions
+
+`shrincs_state_model.py` treats a SHRINCS stateful counter as off-ledger signer state. The counter increases, is written to durable storage before an FXMSS signature, and is not reused for two different messages. Account `Sequence` is not that counter. `tem`, `tef`, and `ter` results, `LastLedgerSequence` expiry, and fee-bumped replacements leave `Sequence` unchanged while the signed bytes can change. A restored seed or a second device can roll the counter back. One `RegularKey` or `SignerList` key can sign for more than one account. `TicketSequence` transactions use `Sequence` 0. Off-ledger `PaymentChannelClaim` authorizations do not advance `Sequence`. The model verifier does not see reuse. After 32 or 256 stateful signatures (the unbalanced-tree budgets in SHRINCS.md v0.2.0), signing continues on the stateless path under the same 48-byte public key. Uncertain state uses that path. A compromised key refuses both paths until the operator retires it, because both paths use the same secret. Details and the limits of those statements are in [SHRINCS-XRPL-Signer-Requirements.md](SHRINCS-XRPL-Signer-Requirements.md).
+
+`algo_transition_model.py` uses the five AlphaNet key moves from the XRPLF quantum-migration page (updated 7 December 2026) as labels: ML-DSA-44, secp256k1, UOV, secp256k1, Falcon, with SHRINCS marked next. Those moves are validator, publisher, and node keys. The page does not define account `RegularKey`, `SignerList`, or `PaymentChannel` rules. The model advances one ledger index and does not reset the chain. A channel public key created earlier stays in place when the source account's regular key or signer list later changes. A candidate retire policy, not rippled, stops new claim authorization after a real signing-key change and leaves the channel object in place. At rippled `53ec2bd9`, `publicKeyType` accepts only 33-byte keys, so a 49-byte SHRINCS field is rejected and the account is left unchanged. A gate that accepts other lengths is hypothetical and is labeled as such.
+
+The native PayChan patch on main is unchanged. It still covers one classical regular-key rotation for secp256k1 and Ed25519 channel claim keys.
+
+Separate from that pin, the PQ branches carry keys in two ways. Falcon (`xrplf/falcon` at `f8b9b53bea`) and SHRINCS (`xrplf/alphanet-shrincs` at `c9e7eeeb5e`) are inline: 897 bytes with header `0x09`, or 49 bytes with header `0xF7`. Dilithium (PR #8815) and UOV (PR #8825 at `13fdd90817`) publish the key once and put a 21-byte reference in `SigningPubKey`. Their channel and account `MessageKey` fields stay classical. A counter kept only in memory is lost on restart, so counter state belongs in a locked file written before signing. The validator-keys tool does this: it writes a locked counter file first, and uses the stateless path when that file cannot be trusted. A signature refused because `featureQuantumFalcon` or `featureQuantumShrincs` is off, and a reference to a key that is not published yet (`terNO_PUBLISHED_KEY` or `terNO_PQ_KEY`), are both retried as the same bytes. The publish transaction's name already differs across those branches (`PQKeySet` and `PublicKeySet`); the model does not store the numeric type codes.
 
 ## Research question
 
@@ -36,6 +47,8 @@ Discussion #295 §3.18.5 adds post-quantum claim signature support. Does a separ
 Funded 10,000; paid 2,000; genuine cumulative claim 6,000. Without a migration path, a hypothetical hard cutoff can block the remaining 4,000. If valid-looking legacy claims are accepted after classical compromise, a dishonest recipient holding a forged cumulative claim of 10,000 could collect 4,000 beyond genuine entitlement. This is not a demonstrated vulnerability in today's rippled. Funds still go to the fixed destination. Anchoring 6,000 before compromise limits additional payment to 4,000, subject to destination authorization and expiry. Settling the claim before cutoff achieves the same arithmetic result without new state. Anchoring does not confer an extension or guarantee of redemption, and cannot distinguish a forgery already valid before cutoff.
 
 ## Next engineering tasks (not yet executed)
+
+PR #1 added the native PayChan key-rotation regression on rippled `53ec2bd9`. The Python models do not execute rippled. Native work that the PayChan suite does not already cover is still open.
 
 1. Ask maintainers for their current retirement plan and appropriate source commit. Pin that commit, amendment set, and build instructions in the report. Do not treat moving develop as a reproducible baseline.
 2. Reproduce existing PayChan tests in the project's C++ harness. Compare source account rotation with channel public key state; verify actual claim signing and validation, including independent channel key and quantum-enabled branch if available.
@@ -50,6 +63,8 @@ See test-matrix.csv for the initial implementation backlog. Public inventory wor
 - https://github.com/XRPLF/XRPL-Standards/discussions/295 (§3.18.5, reviewed 2026-12-12)
 - https://xrpl.org/docs/references/protocol/transactions/types/paymentchannelclaim
 - https://xrpl.org/docs/references/protocol/ledger-data/ledger-entry-types/paychannel
-- https://github.com/XRPLF/rippled (source repository; not cloned or built here)
+- https://github.com/XRPLF/rippled (`53ec2bd9`, `publicKeyType` and `TicketCreate`; the native workflow applies the PayChan patch, the Python tests do not)
+- https://pages.xrpl.foundation/quantum-migration/ (updated 7 December 2026, reviewed 2026-12-12)
+- https://github.com/SHRINCS/shrincs-bip (`SHRINCS.md` v0.2.0)
 
-No audit, live testnet, C++ integration, or confirmed maintainer interest is claimed. The original QSOC specification is included for context; this README supersedes any implication that its anchoring feature is already proven necessary.
+No audit, live testnet, or confirmed maintainer interest is claimed. The Python models do not run rippled. The native PayChan patch is a separate classical regression, not evidence that QSOC is necessary. The original QSOC specification is included for context; this README supersedes any implication that its anchoring feature is already proven necessary.

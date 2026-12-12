@@ -7,7 +7,7 @@ QMIT is an independent research project, not an official XRPL Foundation or Ripp
 Use Python 3.10 or later (the current CI matrix covers 3.10–3.14). No external dependencies are required.
 
 ```sh
-python -m unittest -v qsoc_state_model test_qmit
+python -m unittest -v qsoc_state_model test_qmit shrincs_state_model test_shrincs_state algo_transition_model test_algo_transition
 ```
 
 ## Contributions

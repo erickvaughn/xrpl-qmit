@@ -1,25 +1,5 @@
-test_conservation_at_close (qsoc_state_model.Tests.test_conservation_at_close) ... ok
-test_cutoff_boundary (qsoc_state_model.Tests.test_cutoff_boundary) ... ok
-test_invalid_registration (qsoc_state_model.Tests.test_invalid_registration) ... ok
-test_invalid_state (qsoc_state_model.Tests.test_invalid_state) ... ok
-test_monotonic_registration (qsoc_state_model.Tests.test_monotonic_registration) ... ok
-test_no_anchor (qsoc_state_model.Tests.test_no_anchor) ... ok
-test_no_escalation (qsoc_state_model.Tests.test_no_escalation) ... ok
-test_no_unauthorized_close_or_payment (qsoc_state_model.Tests.test_no_unauthorized_close_or_payment) ... ok
-test_partial_redemption_and_replay (qsoc_state_model.Tests.test_partial_redemption_and_replay) ... ok
-test_redeem_requires_pq_and_fixed_destination (qsoc_state_model.Tests.test_redeem_requires_pq_and_fixed_destination) ... ok
-test_register_does_not_transfer (qsoc_state_model.Tests.test_register_does_not_transfer) ... ok
-test_voluntary_payment_beyond_anchor (qsoc_state_model.Tests.test_voluntary_payment_beyond_anchor) ... ok
-test_cutoff_boundary (test_qmit.MigrationInvariants.test_cutoff_boundary) ... ok
-test_deposit_restriction (test_qmit.MigrationInvariants.test_deposit_restriction) ... ok
-test_early_compromise_limitation (test_qmit.MigrationInvariants.test_early_compromise_limitation) ... ok
-test_exhaustive_claim_bounds (test_qmit.MigrationInvariants.test_exhaustive_claim_bounds) ... ok
-test_expiration_is_not_extended (test_qmit.MigrationInvariants.test_expiration_is_not_extended) ... ok
-test_legacy_key_is_not_pq_authority (test_qmit.MigrationInvariants.test_legacy_key_is_not_pq_authority) ... ok
-test_policy_comparison (test_qmit.MigrationInvariants.test_policy_comparison) ... ok
-test_source_voluntary_payment_above_ceiling (test_qmit.MigrationInvariants.test_source_voluntary_payment_above_ceiling) ... ok
-
+...............................................................
 ----------------------------------------------------------------------
-Ran 20 tests in 0.008s
+Ran 63 tests in 0.019s
 
 OK
