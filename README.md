@@ -29,7 +29,7 @@ python -m unittest -v qsoc_state_model test_qmit
 
 ## Research question
 
-Discussion #295 Â§3.18.5 adds post-quantum claim signature support. Does a separate migration policy need to protect already-issued, classical-key, off-ledger claims on existing fixed-destination XRP payment channels when classical claims are disabled? Evaluate settling/reopening first, and compare with pre-cutoff claim anchoring only if delayed settlement has a demonstrated use case.
+Discussion #295 §3.18.5 adds post-quantum claim signature support. Does a separate migration policy need to protect already-issued, classical-key, off-ledger claims on existing fixed-destination XRP payment channels when classical claims are disabled? Evaluate settling/reopening first, and compare with pre-cutoff claim anchoring only if delayed settlement has a demonstrated use case.
 
 ## Example (XRP, cumulative claim)
 
@@ -47,7 +47,7 @@ See test-matrix.csv for the initial implementation backlog. Public inventory wor
 
 ## Sources
 
-- https://github.com/XRPLF/XRPL-Standards/discussions/295 (Â§3.18.5, reviewed 2026-12-12)
+- https://github.com/XRPLF/XRPL-Standards/discussions/295 (§3.18.5, reviewed 2026-12-12)
 - https://xrpl.org/docs/references/protocol/transactions/types/paymentchannelclaim
 - https://xrpl.org/docs/references/protocol/ledger-data/ledger-entry-types/paychannel
 - https://github.com/XRPLF/rippled (source repository; not cloned or built here)
