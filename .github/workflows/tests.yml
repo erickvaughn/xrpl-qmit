@@ -28,5 +28,5 @@ jobs:
         uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Run both model test suites
-        run: python -m unittest -v qsoc_state_model test_qmit
+      - name: Run model test suites
+        run: python -m unittest -v qsoc_state_model test_qmit shrincs_state_model test_shrincs_state algo_transition_model test_algo_transition

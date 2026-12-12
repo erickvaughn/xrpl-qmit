@@ -15,11 +15,48 @@ test_deposit_restriction (test_qmit.MigrationInvariants.test_deposit_restriction
 test_early_compromise_limitation (test_qmit.MigrationInvariants.test_early_compromise_limitation) ... ok
 test_exhaustive_claim_bounds (test_qmit.MigrationInvariants.test_exhaustive_claim_bounds) ... ok
 test_expiration_is_not_extended (test_qmit.MigrationInvariants.test_expiration_is_not_extended) ... ok
+test_illustrative_arithmetic_only (test_qmit.MigrationInvariants.test_illustrative_arithmetic_only) ... ok
 test_legacy_key_is_not_pq_authority (test_qmit.MigrationInvariants.test_legacy_key_is_not_pq_authority) ... ok
-test_policy_comparison (test_qmit.MigrationInvariants.test_policy_comparison) ... ok
 test_source_voluntary_payment_above_ceiling (test_qmit.MigrationInvariants.test_source_voluntary_payment_above_ceiling) ... ok
+test_compromise_refuses_both_paths_until_rotation (shrincs_state_model.Tests.test_compromise_refuses_both_paths_until_rotation) ... ok
+test_crash_after_persist_skips_counter (shrincs_state_model.Tests.test_crash_after_persist_skips_counter) ... ok
+test_forgotten_persist_is_reuse_of_two_messages (shrincs_state_model.Tests.test_forgotten_persist_is_reuse_of_two_messages) ... ok
+test_included_results_consume_sequence_and_others_do_not (shrincs_state_model.Tests.test_included_results_consume_sequence_and_others_do_not) ... ok
+test_last_slot_records_exhaustion_before_signature (shrincs_state_model.Tests.test_last_slot_records_exhaustion_before_signature) ... ok
+test_ledger_has_no_counter_and_ticket_numbering (shrincs_state_model.Tests.test_ledger_has_no_counter_and_ticket_numbering) ... ok
+test_monotonic_and_persist_before_sign (shrincs_state_model.Tests.test_monotonic_and_persist_before_sign) ... ok
+test_naive_rollback_reuses_a_counter (shrincs_state_model.Tests.test_naive_rollback_reuses_a_counter) ... ok
+test_rejects_bad_signer (shrincs_state_model.Tests.test_rejects_bad_signer) ... ok
+test_second_device_is_refused_and_a_split_reuses (shrincs_state_model.Tests.test_second_device_is_refused_and_a_split_reuses) ... ok
+test_sizes_and_field_length (shrincs_state_model.Tests.test_sizes_and_field_length) ... ok
+test_unbalanced_budgets_switch_under_the_same_key (shrincs_state_model.Tests.test_unbalanced_budgets_switch_under_the_same_key) ... ok
+test_uncertain_uses_stateless_path_and_may_rotate (shrincs_state_model.Tests.test_uncertain_uses_stateless_path_and_may_rotate) ... ok
+test_verifier_accepts_both_components_without_seeing_reuse (shrincs_state_model.Tests.test_verifier_accepts_both_components_without_seeing_reuse) ... ok
+test_expired_last_ledger_keeps_sequence (test_shrincs_state.XrplCounterFailures.test_expired_last_ledger_keeps_sequence) ... ok
+test_fee_bump_is_one_sequence_and_two_messages (test_shrincs_state.XrplCounterFailures.test_fee_bump_is_one_sequence_and_two_messages) ... ok
+test_narrow_success_path_does_not_make_sequence_a_counter (test_shrincs_state.XrplCounterFailures.test_narrow_success_path_does_not_make_sequence_a_counter) ... ok
+test_off_ledger_claims_do_not_advance_sequence (test_shrincs_state.XrplCounterFailures.test_off_ledger_claims_do_not_advance_sequence) ... ok
+test_seed_restore_and_device_split_are_outside_the_ledger (test_shrincs_state.XrplCounterFailures.test_seed_restore_and_device_split_are_outside_the_ledger) ... ok
+test_shared_regular_key_collides_when_sequences_match (test_shrincs_state.XrplCounterFailures.test_shared_regular_key_collides_when_sequences_match) ... ok
+test_shared_signer_list_entry_is_one_counter (test_shrincs_state.XrplCounterFailures.test_shared_signer_list_entry_is_one_counter) ... ok
+test_stateless_fallback_does_not_move_the_stateful_counter (test_shrincs_state.XrplCounterFailures.test_stateless_fallback_does_not_move_the_stateful_counter) ... ok
+test_ticket_sequence_zero_is_not_a_counter (test_shrincs_state.XrplCounterFailures.test_ticket_sequence_zero_is_not_a_counter) ... ok
+test_two_accounts_can_share_a_ticket_number (test_shrincs_state.XrplCounterFailures.test_two_accounts_can_share_a_ticket_number) ... ok
+test_unincluded_results_reuse_sequence_on_a_new_message (test_shrincs_state.XrplCounterFailures.test_unincluded_results_reuse_sequence_on_a_new_message) ... ok
+test_channel_key_is_not_rewritten_by_an_accepted_rotation (algo_transition_model.Tests.test_channel_key_is_not_rewritten_by_an_accepted_rotation) ... ok
+test_master_disable_follows_the_current_regular_key (algo_transition_model.Tests.test_master_disable_follows_the_current_regular_key) ... ok
+test_page_labels_and_encoding_boundary (algo_transition_model.Tests.test_page_labels_and_encoding_boundary) ... ok
+test_reset_drops_channels_and_is_not_the_default (algo_transition_model.Tests.test_reset_drops_channels_and_is_not_the_default) ... ok
+test_channel_object_is_independent_of_signer_list_account_ids (test_algo_transition.TransitionDrill.test_channel_object_is_independent_of_signer_list_account_ids) ... ok
+test_ledger_cannot_move_backwards (test_algo_transition.TransitionDrill.test_ledger_cannot_move_backwards) ... ok
+test_rejected_family_does_not_retire_a_channel (test_algo_transition.TransitionDrill.test_rejected_family_does_not_retire_a_channel) ... ok
+test_rippled_gate_accepts_only_the_classical_moves (test_algo_transition.TransitionDrill.test_rippled_gate_accepts_only_the_classical_moves) ... ok
+test_shrincs_channel_key_is_rejected_by_the_pinned_gate (test_algo_transition.TransitionDrill.test_shrincs_channel_key_is_rejected_by_the_pinned_gate) ... ok
+test_signer_quorum_and_shared_regular_key (test_algo_transition.TransitionDrill.test_signer_quorum_and_shared_regular_key) ... ok
+test_unrestricted_gate_keeps_the_channel_key_across_all_six (test_algo_transition.TransitionDrill.test_unrestricted_gate_keeps_the_channel_key_across_all_six) ... ok
+test_unrestricted_retirement_trips_on_the_first_accepted_move (test_algo_transition.TransitionDrill.test_unrestricted_retirement_trips_on_the_first_accepted_move) ... ok
 
 ----------------------------------------------------------------------
-Ran 20 tests in 0.008s
+Ran 57 tests in 0.019s
 
 OK

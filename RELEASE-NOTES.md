@@ -25,3 +25,12 @@ python -m unittest -v qsoc_state_model test_qmit
 No actual cryptographic verification, native rippled execution, test-network testing, production vulnerability demonstration, performance benchmark, or independent security audit. The model abstracts authorization and expiration. The need for claim anchoring, versus settlement and reopening, remains an open research question. No official XLS number or maintainer endorsement has been obtained.
 
 This file documents the research preview. It does not itself create a GitHub release or Git tag.
+
+## Unreleased: signer state and algorithm transitions
+
+Not a release and not a tag. Model-only additions on top of the v0.1 notes and the native PayChan regression.
+
+- SHRINCS stateful-counter model: persist-before-sign, reuse detection, and the XRPL cases where account `Sequence` is not that counter.
+- Algorithm-transition model: five AlphaNet-labelled key moves without a chain reset, channel public keys across later account rotations, and the 33-byte versus 49-byte key-field boundary at rippled `53ec2bd9`.
+- 57 Python unit tests. The native PayChan patch is unchanged, so the native workflow is not part of this change.
+- Requirements write-up: [SHRINCS-XRPL-Signer-Requirements.md](SHRINCS-XRPL-Signer-Requirements.md).
