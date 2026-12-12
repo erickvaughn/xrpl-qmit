@@ -183,10 +183,97 @@ class DurableSignerTests(unittest.TestCase):
             c.execute("UPDATE counter SET next=-1")
         self.assertIsNone(self.sign())
 
-    def test_ambiguous_storage_commit_never_issues_stateful_slot(self):
+    def test_connection_failure_never_issues_stateful_slot(self):
         from unittest.mock import patch
         with patch('durable_signer_state._connect', side_effect=sqlite3.OperationalError):
             self.assertIsNone(self.sign())
+        self.assertEqual(self.next_counter(), 0)
+
+    def test_commit_failure_before_commit_does_not_issue_slot(self):
+        from unittest.mock import patch
+        from durable_signer_state import _connect
+        conn = _connect(self.a.db)
+
+        class FaultBeforeCommit:
+            def __getattr__(self, name):
+                return getattr(conn, name)
+
+            def commit(self):
+                raise sqlite3.OperationalError('injected pre-commit error')
+
+        seen = []
+        with patch('durable_signer_state._connect', return_value=FaultBeforeCommit()):
+            self.a.sign(KEY, 32, seen.append, **OPTS)
+        self.assertEqual(seen, [None])
+        self.assertEqual(self.next_counter(), 0)
+        self.assertEqual(self.sign(), 0)
+
+    def test_commit_succeeds_but_acknowledgement_fails_burns_slot(self):
+        from unittest.mock import patch
+        from durable_signer_state import _connect
+        conn = _connect(self.a.db)
+
+        class FaultAfterCommit:
+            def __getattr__(self, name):
+                return getattr(conn, name)
+
+            def commit(self):
+                conn.commit()
+                raise sqlite3.OperationalError('injected post-commit error')
+
+        seen = []
+        with patch('durable_signer_state._connect', return_value=FaultAfterCommit()):
+            self.a.sign(KEY, 32, seen.append, **OPTS)
+        self.assertEqual(seen, [None])
+        self.assertEqual(self.next_counter(), 1)
+        self.assertEqual(self.sign(), 1)
+
+    def test_external_sqlite_writer_busy_does_not_issue_slot(self):
+        # An unexpected database writer is outside the cooperative lock
+        # protocol. It is not permission to sign statefully.
+        conn = sqlite3.connect(self.a.db, isolation_level=None)
+        try:
+            conn.execute('BEGIN IMMEDIATE')
+            self.assertIsNone(self.sign())
+        finally:
+            conn.close()
+        self.assertEqual(self.next_counter(), 0)
+        self.assertEqual(self.sign(), 0)
+
+    def test_last_slot_callback_failure_persists_exhaustion(self):
+        for expected in range(31):
+            self.assertEqual(self.sign(), expected)
+
+        def fail(slot):
+            self.assertEqual((slot, self.next_counter()), (31, 32))
+            raise RuntimeError('last slot failed')
+
+        with self.assertRaisesRegex(RuntimeError, 'last slot failed'):
+            self.a.sign(KEY, 32, fail, **OPTS)
+        self.assertIsNone(self.sign(CounterAuthority(self.path)))
+        self.assertEqual(self.next_counter(), 32)
+
+    def test_reentrant_signing_refused_while_callback_holds_lock(self):
+        def callback(slot):
+            with self.assertRaises(Refused):
+                self.sign()
+            with self.assertRaises(Refused):
+                self.sign(allow_stateful=False)
+            return slot
+
+        self.assertEqual(self.a.sign(KEY, 32, callback, **OPTS), 0)
+        self.assertEqual(self.sign(), 1)
+
+    def test_stateless_callback_failure_is_not_retried(self):
+        seen = []
+
+        def fail(slot):
+            seen.append(slot)
+            raise RuntimeError('stateless error')
+
+        with self.assertRaisesRegex(RuntimeError, 'stateless error'):
+            self.a.sign(KEY, 32, fail, health=Health.HEALTHY)
+        self.assertEqual(seen, [None])
         self.assertEqual(self.next_counter(), 0)
 
 
