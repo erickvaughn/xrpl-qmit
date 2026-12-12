@@ -9,7 +9,7 @@ diff --git a/src/test/app/ValidatorList_test.cpp b/src/test/app/ValidatorList_te
  #include <xrpl/protocol/Serializer.h>
  #include <xrpl/protocol/Sign.h>
  #include <xrpl/protocol/UintTypes.h>
-@@ -4649,6 +4650,116 @@
+@@ -4649,6 +4650,138 @@
          }
      }
  
@@ -63,10 +63,10 @@ diff --git a/src/test/app/ValidatorList_test.cpp b/src/test/app/ValidatorList_te
 +                    env.journal);
 +                BEAST_EXPECT(trustedKeys.load({}, {}, {strHex(publisher.first)}));
 +
-+                auto const apply = [&](std::string const& blob) {
++                auto const apply = [&](std::string const& blob, Rules const& listRules) {
 +                    return trustedKeys
 +                        .applyLists(
-+                            rules,
++                            listRules,
 +                            manifest,
 +                            2,
 +                            {{.blob = blob,
@@ -89,7 +89,7 @@ diff --git a/src/test/app/ValidatorList_test.cpp b/src/test/app/ValidatorList_te
 +                };
 +
 +                BEAST_EXPECT(
-+                    apply(makeList({oldValidator, other}, 1, validUntil)) ==
++                    apply(makeList({oldValidator, other}, 1, validUntil), rules) ==
 +                    ListDisposition::Accepted);
 +                auto changes = update(enabled);
 +                BEAST_EXPECT(changes.added == asNodeIDs({oldMaster.first, other.masterPublic}));
@@ -97,7 +97,7 @@ diff --git a/src/test/app/ValidatorList_test.cpp b/src/test/app/ValidatorList_te
 +                BEAST_EXPECT(trustedKeys.trusted(other.masterPublic));
 +
 +                BEAST_EXPECT(
-+                    apply(makeList({replacement, other}, 2, validUntil)) ==
++                    apply(makeList({replacement, other}, 2, validUntil), rules) ==
 +                    ListDisposition::Accepted);
 +                changes = update(enabled);
 +                BEAST_EXPECT(changes.removed == asNodeIDs({oldMaster.first}));
@@ -112,12 +112,34 @@ diff --git a/src/test/app/ValidatorList_test.cpp b/src/test/app/ValidatorList_te
 +                if (!enabled)
 +                {
 +                    changes = update(true);
-+                    BEAST_EXPECT(changes.added == asNodeIDs({newMaster.first}));
++                    // The pinned implementation rebuilds stored lists for Falcon, but
++                    // not for standalone SHRINCS activation. Keep both behaviors explicit.
++                    BEAST_EXPECT(
++                        changes.added == (falcon ? asNodeIDs({newMaster.first}) : HashSet<NodeID>{}));
 +                    BEAST_EXPECT(changes.removed.empty());
-+                    BEAST_EXPECT(trustedKeys.trusted(newMaster.first));
++                    BEAST_EXPECT(trustedKeys.trusted(newMaster.first) == falcon);
 +                    BEAST_EXPECT(!trustedKeys.trusted(oldMaster.first));
 +                    BEAST_EXPECT(trustedKeys.trusted(other.masterPublic));
-+                    BEAST_EXPECT(validatorManifests.getSigningKey(newMaster.first) == newSigning);
++                    BEAST_EXPECT(
++                        validatorManifests.getSigningKey(newMaster.first) ==
++                        (falcon ? newSigning : newMaster.first));
++
++                    if (!falcon)
++                    {
++                        std::unordered_set<UInt256, beast::Uhash<>> const activePresets{
++                            featureQuantumShrincs};
++                        Rules const activeRules{activePresets};
++                        BEAST_EXPECT(
++                            apply(makeList({replacement, other}, 3, validUntil), activeRules) ==
++                            ListDisposition::Accepted);
++                        changes = update(true);
++                        BEAST_EXPECT(changes.added == asNodeIDs({newMaster.first}));
++                        BEAST_EXPECT(changes.removed.empty());
++                        BEAST_EXPECT(trustedKeys.trusted(newMaster.first));
++                        BEAST_EXPECT(!trustedKeys.trusted(oldMaster.first));
++                        BEAST_EXPECT(trustedKeys.trusted(other.masterPublic));
++                        BEAST_EXPECT(validatorManifests.getSigningKey(newMaster.first) == newSigning);
++                    }
 +                }
 +            }
 +        }
@@ -126,7 +148,7 @@ diff --git a/src/test/app/ValidatorList_test.cpp b/src/test/app/ValidatorList_te
      void
      testUovDelistedKeyReleased()
      {
-@@ -5541,6 +5652,7 @@
+@@ -5541,6 +5674,7 @@
          testQuantumUovLists();
          testUovValidatorManifestInList();
          testUovValidatorMaster();
