@@ -1,5 +1,5 @@
 diff --git a/src/test/app/PayChan_test.cpp b/src/test/app/PayChan_test.cpp
-index a4450cdc5..0bfc3e40a 100644
+index a4450cdc5..388ecf440 100644
 --- a/src/test/app/PayChan_test.cpp
 +++ b/src/test/app/PayChan_test.cpp
 @@ -10,10 +10,15 @@
@@ -107,7 +107,7 @@ index a4450cdc5..0bfc3e40a 100644
  struct PayChan_test : public beast::unit_test::Suite
  {
      static std::pair<UInt256, SLE::const_pointer>
-@@ -2389,6 +2456,262 @@ struct PayChan_test : public beast::unit_test::Suite
+@@ -2389,6 +2456,264 @@ struct PayChan_test : public beast::unit_test::Suite
          BEAST_EXPECT(channelBalance(*env.current(), chan) == XRP(0));
      }
  
@@ -260,12 +260,14 @@ index a4450cdc5..0bfc3e40a 100644
 +                    auto const entry = env.le(Keylet{ltPAYCHAN, chan});
 +                    if (!BEAST_EXPECT(entry))
 +                        return false;
-+                    auto const stored = makeSlice(entry->getFieldVL(sfPublicKey));
-+                    BEAST_EXPECT(stored == claimKey.pk().slice());
++                    // getFieldVL returns a temporary. Keep it, or the slice dangles.
++                    auto const stored = entry->getFieldVL(sfPublicKey);
++                    auto const sameKey = makeSlice(stored) == claimKey.pk().slice();
++                    BEAST_EXPECT(sameKey);
 +                    BEAST_EXPECT(entry->getAccountID(sfAccount) == alice.id());
 +                    BEAST_EXPECT(entry->getAccountID(sfDestination) == bob.id());
 +                    BEAST_EXPECT(channelAmount(*env.current(), chan) == XRP(1000));
-+                    return stored == claimKey.pk().slice();
++                    return sameKey;
 +                };
 +                if (!channelStillClassical())
 +                    continue;
@@ -370,7 +372,7 @@ index a4450cdc5..0bfc3e40a 100644
      void
      testWithFeats(FeatureBitset features)
      {
-@@ -2432,6 +2755,11 @@ public:
+@@ -2432,6 +2757,11 @@ public:
          testAuthVerifyRPCDilithium();
          testAuthVerifyRPCRefusesUOV();
          testUOVPublicKey();
