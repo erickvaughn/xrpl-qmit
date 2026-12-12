@@ -1,5 +1,5 @@
 diff --git a/src/test/app/PayChan_test.cpp b/src/test/app/PayChan_test.cpp
-index 497b3a4..063012e 100644
+index 497b3a4..e858b1b 100644
 --- a/src/test/app/PayChan_test.cpp
 +++ b/src/test/app/PayChan_test.cpp
 @@ -8,7 +8,10 @@
@@ -13,7 +13,7 @@ index 497b3a4..063012e 100644
  #include <test/jtx/ter.h>
  #include <test/jtx/ticket.h>
  #include <test/jtx/txflags.h>
-@@ -782,6 +785,153 @@ struct PayChan_test : public beast::unit_test::Suite
+@@ -782,6 +785,167 @@ struct PayChan_test : public beast::unit_test::Suite
          }
      }
  
@@ -129,6 +129,11 @@ index 497b3a4..063012e 100644
 +                checkChannel(XRP(400));
 +            }
 +
++            // Seal the rejection before preauthorization. Close reapplies this
++            // ledger in salted account order, so DepositPreauth can sort first
++            // and let the claim raise the channel balance to 500 XRP.
++            env.close();
++
 +            // Preauthorization names the source account, not its rotated signer.
 +            env(deposit::auth(bob, alice));
 +            env.close();
@@ -140,6 +145,10 @@ index 497b3a4..063012e 100644
 +                BEAST_EXPECT(env.balance(bob) == beforeBob + XRP(100));
 +                checkChannel(XRP(500));
 +            }
++
++            // Seal the payment before revocation, or unauth can sort first and
++            // turn the claim back into tecNO_PERMISSION.
++            env.close();
 +            env(deposit::unauth(bob, alice));
 +            env.close();
 +            {
@@ -149,6 +158,11 @@ index 497b3a4..063012e 100644
 +                BEAST_EXPECT(env.balance(alice) == beforeAlice - fee);
 +                BEAST_EXPECT(env.balance(bob) == beforeBob);
 +                checkChannel(XRP(500));
++
++                // Seal the rejection before the destination redeem. The redeem or
++                // tfClose can sort first and change this result to
++                // tecUNFUNDED_PAYMENT or tecNO_TARGET.
++                env.close();
 +                env(claim(bob, chan, authorized, authorized, Slice(signature), claimKey.pk()));
 +                BEAST_EXPECT(env.balance(bob) == beforeBob + XRP(100) - fee);
 +                checkChannel(authorized);
@@ -167,7 +181,7 @@ index 497b3a4..063012e 100644
      void
      testDepositAuthCreds()
      {
-@@ -2282,6 +2432,8 @@ public:
+@@ -2282,6 +2446,8 @@ public:
          // pre-amendment behavior, so run it with the amendment disabled.
          FeatureBitset const all{testableAmendments() - fixCleanup3_2_0};
          testWithFeats(all);
