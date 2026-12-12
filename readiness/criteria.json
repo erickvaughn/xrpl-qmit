@@ -1,0 +1,421 @@
+{
+  "schema_version": 1,
+  "scope": "Research snapshot; not XRPL activation approval",
+  "baseline": {
+    "repository": "erickvaughn/xrpl-qmit",
+    "commit": "401fbe77167c4af0e9b6e81792054971c05ed073",
+    "ci_run": "https://github.com/erickvaughn/xrpl-qmit/actions/runs/49007455588",
+    "python_versions": [
+      "3.10",
+      "3.11",
+      "3.12",
+      "3.13",
+      "3.14"
+    ],
+    "suite_tests": 113
+  },
+  "criteria": [
+    {
+      "id": "AUTH-01",
+      "domain": "Account authorization",
+      "criterion": "Retire replaced account credentials without changing unrelated authority.",
+      "acceptance": "Before and after each supported RegularKey or SignerList transition, compare authorized and unauthorized operations and persisted account fields.",
+      "required_evidence": "native",
+      "current_evidence": "model",
+      "status": "partial",
+      "references": [
+        "test_batch_rotation.py::test_success_retires_old_key",
+        "test_algo_transition.py::test_signer_quorum_and_shared_regular_key"
+      ],
+      "limitations": "Single-account and abstract signer models; no PQ native result credited."
+    },
+    {
+      "id": "AUTH-02",
+      "domain": "Account authorization",
+      "criterion": "Prevent master-key disablement without viable alternate authorization.",
+      "acceptance": "Exercise standalone and inner master-disable paths, including missing alternate authority, and verify exact transaction outcomes.",
+      "required_evidence": "native",
+      "current_evidence": "model",
+      "status": "partial",
+      "references": [
+        "test_batch_rotation.py::test_master_disable_requires_alternative",
+        "test_batch_rotation.py::test_inner_master_disable_is_rejected"
+      ],
+      "limitations": "Abstract authority rules; engine behavior pending."
+    },
+    {
+      "id": "AUTH-03",
+      "domain": "Account authorization",
+      "criterion": "Preserve independently authorized rights and deny unintended authority expansion.",
+      "acceptance": "Inventory every supported account, object and nested signing path; verify cross-scope rejection against the pinned target.",
+      "required_evidence": "native",
+      "current_evidence": "model",
+      "status": "partial",
+      "references": [
+        "test_algo_transition.py::test_channel_object_is_independent_of_signer_list_account_ids"
+      ],
+      "limitations": "Only channel identity modeled; completeness not established."
+    },
+    {
+      "id": "AUTH-04",
+      "domain": "Account authorization",
+      "criterion": "Verify multisign, delegated and recovery policy interactions.",
+      "acceptance": "Test quorum boundaries, revocation, recovery and all supported indirect authorization paths under the target feature set.",
+      "required_evidence": "native",
+      "current_evidence": "none",
+      "status": "unverified",
+      "references": [],
+      "limitations": "Target authorization inventory and native fixtures required."
+    },
+    {
+      "id": "AGIL-01",
+      "domain": "Cryptographic algorithm migration",
+      "criterion": "Agree on canonical key and signature encodings.",
+      "acceptance": "Run supported algorithm vectors and reject malformed, noncanonical or unsupported encodings across server and SDK versions.",
+      "required_evidence": "native",
+      "current_evidence": "model",
+      "status": "partial",
+      "references": [
+        "test_algo_transition.py::test_inline_and_published_fields"
+      ],
+      "limitations": "Branch encoding abstraction only."
+    },
+    {
+      "id": "AGIL-02",
+      "domain": "Cryptographic algorithm migration",
+      "criterion": "Gate new algorithms consistently on activation.",
+      "acceptance": "Test amendment disabled/enabled boundaries and persisted transaction results against pinned server and SDK versions.",
+      "required_evidence": "native",
+      "current_evidence": "model",
+      "status": "partial",
+      "references": [
+        "test_algo_transition.py::test_amendment_off_is_not_cached_as_a_bad_signature"
+      ],
+      "limitations": "Modeled gate; actual engine and SDK parity pending."
+    },
+    {
+      "id": "AGIL-03",
+      "domain": "Cryptographic algorithm migration",
+      "criterion": "Resolve published-key lifecycle and compatibility.",
+      "acceptance": "For applicable algorithm branches verify publication, reference resolution, revocation, missing state and deterministic retry outcomes.",
+      "required_evidence": "native",
+      "current_evidence": "model",
+      "status": "partial",
+      "references": [
+        "test_algo_transition.py::test_unpublished_reference_retries_the_same_blob"
+      ],
+      "limitations": "Modeled reference retry; scope limited to branch observations."
+    },
+    {
+      "id": "AGIL-04",
+      "domain": "Cryptographic algorithm migration",
+      "criterion": "Demonstrate acceptable computational and network cost.",
+      "acceptance": "Define operator-approved latency, throughput, memory, storage and bandwidth limits; collect distributions with representative workloads and hardware.",
+      "required_evidence": "rehearsal",
+      "current_evidence": "none",
+      "status": "unverified",
+      "references": [],
+      "limitations": "No measured budgets or benchmarks."
+    },
+    {
+      "id": "OBLG-01",
+      "domain": "Financial obligation continuity",
+      "criterion": "Inventory outstanding independently authorized obligations.",
+      "acceptance": "Enumerate applicable ledger objects and off-ledger commitments, identifying unknown or unobservable state and accountable owners.",
+      "required_evidence": "native",
+      "current_evidence": "model",
+      "status": "partial",
+      "references": [
+        "test_batch_rotation.py::test_channel_scope_survives_regular_key_rotation"
+      ],
+      "limitations": "Payment-channel key identity only; inventory incomplete."
+    },
+    {
+      "id": "OBLG-02",
+      "domain": "Financial obligation continuity",
+      "criterion": "Preserve legitimate obligations without expanding entitlement.",
+      "acceptance": "Compare settlement/reopening against any candidate continuity policy; verify payout bounds, expiry, source refunds and no double payment.",
+      "required_evidence": "native",
+      "current_evidence": "model",
+      "status": "partial",
+      "references": [
+        "test_qmit.py::test_exhaustive_claim_bounds",
+        "test_qmit.py::test_expiration_is_not_extended"
+      ],
+      "limitations": "Candidate arithmetic and abstract expiry only."
+    },
+    {
+      "id": "OBLG-03",
+      "domain": "Financial obligation continuity",
+      "criterion": "Preserve fees, reserves and accounting consistency.",
+      "acceptance": "Reconcile source/destination balances, channel state, fee consumption and reserves for accepted and rejected operations.",
+      "required_evidence": "native",
+      "current_evidence": "model",
+      "status": "partial",
+      "references": [
+        "test_qmit.py::test_source_voluntary_payment_above_ceiling"
+      ],
+      "limitations": "Model payout arithmetic; fees/reserves not credited."
+    },
+    {
+      "id": "OBLG-04",
+      "domain": "Financial obligation continuity",
+      "criterion": "Justify new protocol state only with observed need.",
+      "acceptance": "Measure transition costs and interruption on representative workflows; record operator requirements and reviewer decision.",
+      "required_evidence": "rehearsal",
+      "current_evidence": "model",
+      "status": "partial",
+      "references": [
+        "test_qmit.py::test_illustrative_arithmetic_only"
+      ],
+      "limitations": "Illustrative arithmetic is not a strategy execution or benchmark."
+    },
+    {
+      "id": "TXNS-01",
+      "domain": "Transaction and Batch security",
+      "criterion": "Confirm retirement from validated inner results and actual account state.",
+      "acceptance": "Test outer/inner failure combinations for supported modes, then verify persisted RegularKey and exact fees/sequences.",
+      "required_evidence": "native",
+      "current_evidence": "model",
+      "status": "partial",
+      "references": [
+        "test_batch_rotation.py::test_outer_success_not_proof_of_rotation",
+        "test_batch_rotation.py::test_independent_work_failure_keeps_rotation"
+      ],
+      "limitations": "Single-account abstract Batch outcomes."
+    },
+    {
+      "id": "TXNS-02",
+      "domain": "Transaction and Batch security",
+      "criterion": "Bound signing exposure under explicitly agreed assumptions.",
+      "acceptance": "Measure time from first public exposure to validated retirement, including non-inclusion, expiry and failure; compare with an approved threat model.",
+      "required_evidence": "rehearsal",
+      "current_evidence": "model",
+      "status": "partial",
+      "references": [
+        "test_batch_rotation.py::test_exposure_before_validation",
+        "test_batch_rotation.py::test_nonincluded_does_not_erase_exposure"
+      ],
+      "limitations": "Exposure existence only; no timing measurement or quantum security claim."
+    },
+    {
+      "id": "TXNS-03",
+      "domain": "Transaction and Batch security",
+      "criterion": "Preserve replay protection through migration.",
+      "acceptance": "Check duplicate, stale, expired and replaced transactions including tickets, multisign and applicable Batch paths.",
+      "required_evidence": "native",
+      "current_evidence": "model",
+      "status": "partial",
+      "references": [
+        "test_batch_rotation.py::test_replay_old_batch_does_not_rotate_again"
+      ],
+      "limitations": "Modeled replay only."
+    },
+    {
+      "id": "TXNS-04",
+      "domain": "Transaction and Batch security",
+      "criterion": "Prevent partial or failed changes from silently stranding users.",
+      "acceptance": "Exercise supported Batch modes and failure boundaries; require validated-state reconciliation and explicit recovery behavior.",
+      "required_evidence": "native",
+      "current_evidence": "model",
+      "status": "partial",
+      "references": [
+        "test_batch_rotation.py::test_all_or_nothing_work_failure_rolls_back_rotation",
+        "test_batch_rotation.py::test_failed_batch_preserves_old_live_key_but_blocks_normal_retry"
+      ],
+      "limitations": "Model recovery refusal; no production recovery implementation."
+    },
+    {
+      "id": "WALT-01",
+      "domain": "Wallet recovery and signer safety",
+      "criterion": "Persist stateful reservations before signing; serialize signing authority.",
+      "acceptance": "Run crash and concurrent access tests with production signer integration; verify key binding and reservation uniqueness under the deployment trust model.",
+      "required_evidence": "rehearsal",
+      "current_evidence": "local",
+      "status": "partial",
+      "references": [
+        "test_durable_signer_state.py::test_commit_visible_before_callback",
+        "test_durable_signer_state.py::test_cross_process_lock_held_through_callback"
+      ],
+      "limitations": "Local SQLite and synthetic callbacks; no cryptographic signing."
+    },
+    {
+      "id": "WALT-02",
+      "domain": "Wallet recovery and signer safety",
+      "criterion": "Prevent state rollback and unsafe recovery.",
+      "acceptance": "Exercise actual backup/restore, device changes and rollback-resistant authority; verify safe fallback on loss of continuity.",
+      "required_evidence": "rehearsal",
+      "current_evidence": "local",
+      "status": "partial",
+      "references": [
+        "test_durable_signer_state.py::test_known_restore_requires_stateless_even_with_valid_database",
+        "test_durable_signer_state.py::test_stale_wallet_copy_does_not_reset_authority"
+      ],
+      "limitations": "Caller attestation and local disk only; rollback resistance not implemented."
+    },
+    {
+      "id": "WALT-03",
+      "domain": "Wallet recovery and signer safety",
+      "criterion": "Handle storage failures and exhaustion conservatively.",
+      "acceptance": "Inject commit uncertainty, process crashes, power interruption and final-slot failures in production-equivalent deployment.",
+      "required_evidence": "rehearsal",
+      "current_evidence": "local",
+      "status": "partial",
+      "references": [
+        "test_durable_signer_state.py::test_commit_succeeds_but_acknowledgement_fails_burns_slot",
+        "test_durable_signer_state.py::test_process_death_after_commit_burns_slot",
+        "test_durable_signer_state.py::test_last_slot_callback_failure_persists_exhaustion"
+      ],
+      "limitations": "Local fault injection; no physical power-loss test."
+    },
+    {
+      "id": "WALT-04",
+      "domain": "Wallet recovery and signer safety",
+      "criterion": "Recover key access without restoring unsafe authority.",
+      "acceptance": "Test independently reviewed backup, missing key, compromised-key retirement and authorized recovery paths in supported wallets.",
+      "required_evidence": "rehearsal",
+      "current_evidence": "model",
+      "status": "partial",
+      "references": [
+        "test_batch_rotation.py::test_backup_missing_next_key_cannot_claim_recovery",
+        "test_batch_rotation.py::test_pending_seed_recovery_after_restart"
+      ],
+      "limitations": "Abstract device inventory; real recovery and key custody pending."
+    },
+    {
+      "id": "CONS-01",
+      "domain": "Validator and consensus authentication",
+      "criterion": "Preserve validator and publisher identity during supported migrations.",
+      "acceptance": "Replay approved rotations with a pinned feature set; verify manifests, validator lists, identity and signature acceptance.",
+      "required_evidence": "native",
+      "current_evidence": "none",
+      "status": "unverified",
+      "references": [],
+      "limitations": "No QMIT native evidence credited."
+    },
+    {
+      "id": "CONS-02",
+      "domain": "Validator and consensus authentication",
+      "criterion": "Maintain deterministic consensus and liveness.",
+      "acceptance": "Rehearse coordinated and staggered upgrades, node failures and recovery; measure against agreed safety and liveness criteria.",
+      "required_evidence": "rehearsal",
+      "current_evidence": "none",
+      "status": "unverified",
+      "references": [],
+      "limitations": "Operator-approved test topology and thresholds required."
+    },
+    {
+      "id": "CONS-03",
+      "domain": "Validator and consensus authentication",
+      "criterion": "Reject invalid or unauthorized consensus credentials.",
+      "acceptance": "Test negative vectors, stale manifests and applicable key revocation at migration boundaries.",
+      "required_evidence": "native",
+      "current_evidence": "none",
+      "status": "unverified",
+      "references": [],
+      "limitations": "Native validator test evidence required."
+    },
+    {
+      "id": "CONS-04",
+      "domain": "Validator and consensus authentication",
+      "criterion": "Preserve operational recovery and observability.",
+      "acceptance": "Rehearse restart, state sync, validator key recovery and coordinated incident response with accountable operators.",
+      "required_evidence": "rehearsal",
+      "current_evidence": "none",
+      "status": "unverified",
+      "references": [],
+      "limitations": "No operator rehearsal or production approval."
+    },
+    {
+      "id": "HIST-01",
+      "domain": "Historical ledger integrity",
+      "criterion": "Preserve validated history across migration.",
+      "acceptance": "Compare ledger hashes, state roots and chain continuity at agreed checkpoints with independently reproduced nodes.",
+      "required_evidence": "rehearsal",
+      "current_evidence": "none",
+      "status": "unverified",
+      "references": [],
+      "limitations": "No historical replay or checkpoint verification credited."
+    },
+    {
+      "id": "HIST-02",
+      "domain": "Historical ledger integrity",
+      "criterion": "Document trust assumptions for historical signature validation.",
+      "acceptance": "Verify archival and state-sync policy across retired algorithms and trusted checkpoints without rewriting history.",
+      "required_evidence": "native",
+      "current_evidence": "none",
+      "status": "unverified",
+      "references": [],
+      "limitations": "Trust policy and representative historical fixtures required."
+    },
+    {
+      "id": "HIST-03",
+      "domain": "Historical ledger integrity",
+      "criterion": "Maintain deterministic serialization and interoperability.",
+      "acceptance": "Compare ledger and transaction encodings, IDs and hashes across supported implementations and feature states.",
+      "required_evidence": "native",
+      "current_evidence": "none",
+      "status": "unverified",
+      "references": [],
+      "limitations": "Cross-implementation vectors required."
+    },
+    {
+      "id": "HIST-04",
+      "domain": "Historical ledger integrity",
+      "criterion": "Preserve auditability of migration events.",
+      "acceptance": "Reproduce migration records, evidence manifests and provenance from independent archival sources.",
+      "required_evidence": "rehearsal",
+      "current_evidence": "none",
+      "status": "unverified",
+      "references": [],
+      "limitations": "No independent archive verification."
+    },
+    {
+      "id": "RETR-01",
+      "domain": "Classical cryptographic retirement",
+      "criterion": "Define the cutoff and authorized exceptions explicitly.",
+      "acceptance": "Test agreed retirement policy at before/at/after boundaries for each applicable authorization surface.",
+      "required_evidence": "native",
+      "current_evidence": "model",
+      "status": "partial",
+      "references": [
+        "test_qmit.py::test_cutoff_boundary",
+        "test_qmit.py::test_legacy_key_is_not_pq_authority"
+      ],
+      "limitations": "Hypothetical candidate anchor cutoff, not deployed protocol."
+    },
+    {
+      "id": "RETR-02",
+      "domain": "Classical cryptographic retirement",
+      "criterion": "Define treatment of dormant accounts and unobservable obligations.",
+      "acceptance": "Obtain policy decisions and demonstrate approved recovery, settlement and communication workflows with synthetic scenarios.",
+      "required_evidence": "rehearsal",
+      "current_evidence": "none",
+      "status": "unverified",
+      "references": [],
+      "limitations": "No accepted policy or dormant-account recovery evidence."
+    },
+    {
+      "id": "RETR-03",
+      "domain": "Classical cryptographic retirement",
+      "criterion": "Establish emergency transition and rollback policy.",
+      "acceptance": "Rehearse incident decisions including delayed activation and failure; ensure no unapproved reactivation of unsafe signing authority.",
+      "required_evidence": "rehearsal",
+      "current_evidence": "none",
+      "status": "unverified",
+      "references": [],
+      "limitations": "No incident rehearsal or approved policy."
+    },
+    {
+      "id": "RETR-04",
+      "domain": "Classical cryptographic retirement",
+      "criterion": "Require independent review and authorized activation decision.",
+      "acceptance": "Record independent cryptographic and implementation review, unresolved findings, and actual governance/activation decisions.",
+      "required_evidence": "review",
+      "current_evidence": "none",
+      "status": "unverified",
+      "references": [],
+      "limitations": "QMIT cannot approve network activation."
+    }
+  ]
+}
