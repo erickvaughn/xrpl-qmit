@@ -23,16 +23,20 @@ def strict_object(pairs):
     return result
 
 
+def reject_constant(value):
+    raise ValueError(f"non-JSON numeric constant: {value}")
+
+
 def parse(raw):
-    return json.loads(raw, object_pairs_hook=strict_object)
+    return json.loads(raw, object_pairs_hook=strict_object, parse_constant=reject_constant)
 
 
 def index(value):
-    if type(value) is int and value > 0:
+    if isinstance(value, str) and re.fullmatch(r"[1-9][0-9]{0,9}", value):
+        value = int(value)
+    if type(value) is int and 1 <= value <= 0xFFFFFFFF:
         return value
-    if isinstance(value, str) and re.fullmatch(r"[1-9][0-9]*", value):
-        return int(value)
-    raise ValueError("invalid ledger index")
+    raise ValueError("invalid UInt32 ledger index")
 
 
 def hash256(value):
@@ -83,6 +87,12 @@ def inspect(data):
             gaps.append({"after": a, "before": b, "unsampled": b - a - 1})
     if len({row["ledger_hash"] for row in rows.values()}) != len(rows):
         raise ValueError("repeated ledger hash at different indices")
+    metadata = data.get("server_info", {})
+    if not isinstance(metadata, dict):
+        raise ValueError("server_info must be an object")
+    quorum = metadata.get("validation_quorum")
+    if quorum is not None and (type(quorum) is not int or quorum < 0):
+        raise ValueError("invalid reported quorum")
     return {
         "sample_count": len(ids),
         "first_index": ids[0],
@@ -90,7 +100,7 @@ def inspect(data):
         "adjacent_links_checked": len(checked),
         "unsampled_ledgers": sum(g["unsampled"] for g in gaps),
         "gaps": gaps,
-        "reported_quorum": (data.get("server_info") or {}).get("validation_quorum"),
+        "reported_quorum": quorum,
         "scope": "structural_sample_only",
         "ledger_hashes_recomputed": False,
         "validator_signatures_verified": False,
@@ -104,14 +114,19 @@ def compare(first, second):
     inspect(second)
     a, b = read_ledgers(first), read_ledgers(second)
     common = sorted(a.keys() & b.keys())
-    conflicts = [
-        {"index": n, "fields": [k for k in HASH_FIELDS if a[n][k] != b[n][k]]}
-        for n in common if any(a[n][k] != b[n][k] for k in HASH_FIELDS)
-    ]
+    conflicts = []
+    for n in common:
+        fields = [k for k in HASH_FIELDS if a[n][k] != b[n][k]]
+        if a[n]["time"] != b[n]["time"]:
+            fields.append("close_time_iso")
+        if fields:
+            conflicts.append({"index": n, "fields": fields})
     return {
         "common_indices": common,
         "conflicts": conflicts,
-        "matching_fields": len(common) - len(conflicts),
+        "matching_records": len(common) - len(conflicts),
+        "comparison_status": ("conflict" if conflicts else
+                              "matching_overlap" if common else "no_overlap"),
         "independent_provenance_verified": False,
     }
 
