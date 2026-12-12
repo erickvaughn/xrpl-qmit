@@ -24,7 +24,7 @@ Linux/POSIX, Python 3.10+, standard library:
 python -m unittest -v test_durable_signer_state
 ```
 
-Tests exercise actual local SQLite state, committed-before-callback ordering, process death, cross-process lock refusal, exhaustion, callback failure and fail-closed policy decisions using synthetic keys. They do not establish cryptographic security or protection against physical power loss, rollback or a hostile operator. The process exit test kills a worker after a confirmed commit, not during SQLite's commit protocol.
+Tests exercise actual local SQLite state, committed-before-callback ordering, process death, cross-process lock refusal, exhaustion, callback failure and fail-closed policy decisions using synthetic keys. They do not establish cryptographic security or protection against physical power loss, rollback or a hostile operator. The process exit test kills a worker after a confirmed commit, not during SQLite's commit protocol. Fault-injection tests separately cover a failure before commit, a successful commit whose acknowledgement is lost, a busy database writer, and a failed callback at the last reserved slot. These tests verify conservative handling of the observed outcome; they do not reproduce physical storage failures or prove durability on every filesystem. Reentrant signing is also refused while the lock is held.
 
 ## Integration gate
 
