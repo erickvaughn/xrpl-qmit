@@ -45,11 +45,13 @@ The GitHub Actions workflow uploads tool versions, resolved dependency graph, fe
 
 ## Evidence status and limits
 
-The statements in this section are about `paychan-key-rotation.patch` only.
+The statements in this section are about `paychan-key-rotation.patch` only. They are not the `alphanet-shrincs` results later in this file.
 
-Native build execution is pending. Local checks verify patch applicability, C++ formatting, and whitespace; these do not establish that the code compiles or that the native tests pass. The local Windows environment lacks a C++ toolchain and WSL, so native execution uses GitHub Actions.
+Observed execution, Dec 12, 2026: [GitHub Actions run 48990891726](https://github.com/erickvaughn/xrpl-qmit/actions/runs/48990891726), job `baseline-and-regression` (`150684905075`), conclusion success. QMIT commit `991106f6e885e8c6c45fa1140176e7dcf3093abe`. Upstream revision: `XRPLF/rippled` `develop` at `53ec2bd9d3279ec8a7704c1c4350f1439be11ac6`. This git checkout does not embed that run URL. The public Actions page and the description of merged PR #1 are the record.
 
-No PQ branch, classical-signature retirement, `lsfForceQuantum`, anchoring implementation, or live network is tested. This is a conventional payment-channel regression baseline, not evidence that QSOC is necessary or that a vulnerability exists.
+Beast log lines from that run. Untouched suite: `4.4s, 1 suite, 27 cases, 1953 tests total, 0 failures`. Patched suite: `4.8s, 1 suite, 31 cases, 2537 tests total, 0 failures`. With thousands separators those assertion totals are 1,953 and 2,537. They are Beast assertions inside one suite execution, not independent security scenarios. The patched total is the 27 upstream cases plus four classical key-rotation case executions. `rust=OFF`. This pin has no PQ amendment.
+
+No classical-signature retirement, `lsfForceQuantum`, anchoring implementation, or live network is tested. This is a conventional payment-channel regression baseline, not evidence that QSOC is necessary or that a vulnerability exists, and not a system-wide security guarantee. Migration-policy tests, including a cutoff, remain pending.
 
 SHRINCS signer state and multi-algorithm account transitions are modeled in Python (`shrincs_state_model.py`, `algo_transition_model.py`). They are not part of this patch. The patch remains limited to 33-byte secp256k1 and Ed25519 claim keys.
 
@@ -60,6 +62,22 @@ SHRINCS signer state and multi-algorithm account transitions are modeled in Pyth
 The branch builds a Rust crate, `crates/shrincs`, imported as `rs-shrincs` through Corrosion. `rustc` and `cargo` are required. There is no `rust=OFF` CMake option on this commit. The workflow uses the branch's Nix image `ghcr.io/xrplf/xrpld/nix-ubuntu:sha-d3a71b2`, pinned to index digest `sha256:87a1c55fa7461f68afecab1227a0076ab3487618886010555ac3d668cdcfcf5c`. That image carries Rust 1.97.1, Clang, CMake, Ninja, Conan, and clang-format 23.1.0. The build is Release, `xrpld=ON`, `tests=ON`, Conan profile `ci`.
 
 `Env::close()` runs at each transaction boundary. `CanonicalTXSet` orders a closing ledger by a salted account key, so two accounts' transactions in one open ledger can apply in a different order than they were submitted.
+
+### Observed run
+
+[GitHub Actions run 49011570540](https://github.com/erickvaughn/xrpl-qmit/actions/runs/49011570540), job `paychan-pq` (`150751865189`), conclusion success, Dec 12, 2026. QMIT commit `697a2fc2fffe062d54311c0a93936ee00faa759b`. Tested upstream revision: `XRPLF/rippled` branch `xrplf/alphanet-shrincs` at `c9e7eeeb5ecf1ddd714aa3af2c01fb8f156d7438`.
+
+Beast log line: `10.1s, 1 suite, 55 cases, 3665 tests total, 0 failures`. The figure 3,665 is the number of Beast assertions in that one suite execution. It is not 3,665 independent security scenarios.
+
+The 55 cases split as 25 + 3 + 27:
+
+- 25 added by this patch. 12 are classical-to-PQ regular key rotations with `asfDisableMaster` (secp256k1 and Ed25519, Falcon, SHRINCS, and UOV, with `fixCleanup3_2_0` off and on). 12 are multi-sign PQ signer-list rotations with `asfDisableMaster` (the same matrix). 1 is the inline Falcon and SHRINCS create-and-claim case, which also rejects a `0xF1` UOV reference with `temMALFORMED`.
+- 3 upstream PQ cases already on this pin: Dilithium channel authorize and verify, refusal of UOV channel authorize and verify, and refusal of UOV key forms as a channel `PublicKey`.
+- 27 other upstream PayChan cases.
+
+Amendment scope: those 24 rotation executions use `testableAmendments()` without `fixCleanup3_2_0`, and the same set with `fixCleanup3_2_0` enabled. On this commit both sets include `featureQuantum`, `featureQuantumUOV`, `featureQuantumFalcon`, and `featureQuantumShrincs`. The inline execution uses `testableAmendments()` and checks that those three PQ amendments are enabled. That is not every amendment combination.
+
+Limits: a passing suite is not a system-wide security guarantee. The run does not establish a retire policy, a cutoff, classical-signature retirement, `lsfForceQuantum`, anchoring, or behavior on a live network. It is not evidence that QSOC or a new ledger object is required. Matrix rows that remain `Pending` are migration-policy tests and are not covered by this pass.
 
 ### What the C++ tests prove
 
@@ -87,4 +105,4 @@ docker run --rm -v "$PWD:/work" -w /work \
 
 The script clones `XRPLF/rippled` under `native-work/rippled-pq` if needed, fetches the pin (it is not assumed to be on the default branch), and stops if that checkout has local edits. A completed run leaves the patch applied. Reverse it with `git -C native-work/rippled-pq apply -R ../../native/paychan-pq-alphanet-shrincs.patch` before rerunning. It records `rustc` and `cargo`, applies the patch, builds `xrpld`, and runs `build/xrpld --unittest=xrpl.app.PayChan --unittest-jobs=1`. Set `QMIT_BUILD_JOBS` to control parallelism (default 3). Logs go to `native-results/pq/`. A `patched.status` file is written only after the suite passes.
 
-Local checks confirm `git apply --check` on `c9e7eeeb5e` and that `paychan-key-rotation.patch` still applies to `53ec2bd9`. They do not compile rippled. Compilation and the unit test run in GitHub Actions.
+Local `git apply --check` still applies this patch to `c9e7eeeb5e` and the classical patch to `53ec2bd9`. Those checks do not compile rippled. The compilation and the Beast pass cited above are the Actions run, not a local build of this checkout.

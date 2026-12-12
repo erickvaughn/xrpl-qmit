@@ -19,7 +19,11 @@ Exit criterion: documented reference implementation and test scope; avoid duplic
 
 ## Stage 2: Native baseline and migration tests (pending)
 
-A candidate companion patch for `XRPLF/rippled` `c9e7eeeb5ecf1ddd714aa3af2c01fb8f156d7438` is in `native/`. It exercises existing Falcon, SHRINCS, and UOV payment-channel rules. It is not a maintainer-agreed migration policy.
+Observed channel-rule regressions are separate from the migration-policy items below. A pass is not a system-wide security guarantee, and it is not a maintainer-agreed policy.
+
+Classical provenance, `develop` only. Upstream `XRPLF/rippled` `53ec2bd9d3279ec8a7704c1c4350f1439be11ac6`. QMIT commit `991106f6e885e8c6c45fa1140176e7dcf3093abe`. [Run 48990891726](https://github.com/erickvaughn/xrpl-qmit/actions/runs/48990891726), Dec 12, 2026, job `baseline-and-regression` (`150684905075`), success. Untouched Beast line: `4.4s, 1 suite, 27 cases, 1953 tests total, 0 failures`. Patched Beast line: `4.8s, 1 suite, 31 cases, 2537 tests total, 0 failures` (1,953 and 2,537 Beast assertions, not independent security scenarios; 27 upstream cases plus four classical key-rotation executions). This checkout does not embed that URL. The public Actions page and merged PR #1 record it.
+
+PQ provenance, `xrplf/alphanet-shrincs` only. Upstream `c9e7eeeb5ecf1ddd714aa3af2c01fb8f156d7438`. [Run 49011570540](https://github.com/erickvaughn/xrpl-qmit/actions/runs/49011570540), Dec 12, 2026, job `paychan-pq` (`150751865189`), success. Beast line: `10.1s, 1 suite, 55 cases, 3665 tests total, 0 failures`. The 3,665 figure is Beast assertions in one suite execution, not 3,665 security scenarios. The 55 cases are 25 added PQ executions (12 classical-to-PQ regular key with `asfDisableMaster`, 12 multi-sign PQ with `asfDisableMaster`, 1 inline Falcon/SHRINCS case that rejects a `0xF1` UOV reference with `temMALFORMED`), plus 3 upstream PQ cases already on that pin, plus 27 other upstream PayChan cases. Amendments exercised are `testableAmendments()` with `fixCleanup3_2_0` off and on, including `featureQuantum`, `featureQuantumUOV`, `featureQuantumFalcon`, and `featureQuantumShrincs`. Cutoff, retire policy, and maintainer agreement remain pending.
 
 1. Reproduce existing payment-channel unit tests on the pinned source revision.
 2. Demonstrate the independence of the account signing credential and channel claim key, using only synthetic test accounts.
