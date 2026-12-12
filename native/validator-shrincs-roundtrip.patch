@@ -1,0 +1,61 @@
+diff --git a/src/test/protocol/STValidation_test.cpp b/src/test/protocol/STValidation_test.cpp
+--- a/src/test/protocol/STValidation_test.cpp
++++ b/src/test/protocol/STValidation_test.cpp
+@@ -432,6 +432,49 @@
+         BEAST_EXPECT(parsed->getSignature().size() == PublicKey::kFalconSignatureSize);
+     }
+ 
++    // Exercise the validator-specific SHRINCS key derivation rather than an account key.
++    void
++    testShrincsValidatorRoundTrip()
++    {
++        testcase("shrincs validator signing key round trip");
++
++        auto const seed = randomSeed();
++        auto const sk = generateValidatorSecretKey(KeyType::Shrincs, seed);
++        auto const pk = derivePublicKey(KeyType::Shrincs, sk);
++        auto const master = randomKeyPair(KeyType::Secp256k1).first;
++        auto const nodeID = calcNodeID(master);
++        auto const signTime = NetClock::time_point{NetClock::duration{1}};
++        UInt256 const ledgerHash{42};
++
++        auto const signedValidation = std::make_shared<STValidation>(
++            signTime, pk, sk, nodeID, [&](STValidation& v) {
++                v.setFieldU32(sfLedgerSequence, 7);
++                v.setFieldH256(sfLedgerHash, ledgerHash);
++            });
++        Serializer s;
++        signedValidation->add(s);
++        SerialIter sit{s.slice()};
++        auto const parsed = std::make_shared<STValidation>(
++            sit,
++            [&](PublicKey const& parsedPk) {
++                BEAST_EXPECT(parsedPk == pk);
++                return nodeID;
++            },
++            STValidation::DeserializeOptions{
++                .checkSignature = true,
++                .requireCanonicalOrder = true,
++            });
++
++        BEAST_EXPECT(parsed->isValid());
++        BEAST_EXPECT(parsed->getSignerPublic() == pk);
++        BEAST_EXPECT(parsed->getNodeID() == nodeID);
++        BEAST_EXPECT(parsed->getLedgerHash() == ledgerHash);
++        BEAST_EXPECT(parsed->getFieldU32(sfLedgerSequence) == 7);
++        BEAST_EXPECT(parsed->getSignTime() == signTime);
++        BEAST_EXPECT(parsed->getSignature().size() == PublicKey::kShrincsStatelessSignatureSize);
++        BEAST_EXPECT(parsed->getSerialized() == signedValidation->getSerialized());
++    }
++
+     void
+     testUovReference()
+     {
+@@ -528,6 +571,7 @@
+         testDeserialization();
+         testMultiKeytypeAcceptance();
+         testFalconValidation();
++        testShrincsValidatorRoundTrip();
+         testUovReference();
+     }
+ };
