@@ -1,6 +1,23 @@
 # QMIT v0.1 | Quantum Migration Invariant Testing
 
-Unofficial research prototype for discussion with XRPL maintainers. Proposed contributor: Erick Vaughn (confirm public attribution before publication). No mainnet changes or network requests. Python 3.9+, standard library only.
+[![QMIT model tests](https://github.com/erickvaughn/xrpl-qmit/actions/workflows/tests.yml/badge.svg)](https://github.com/erickvaughn/xrpl-qmit/actions/workflows/tests.yml)
+[![License: ISC](https://img.shields.io/badge/License-ISC-blue.svg)](LICENSE)
+
+Independent research and regression-test development for post-quantum migration safety on the XRP Ledger. Maintained by Erick Vaughn. Unofficial; not affiliated with or endorsed by Ripple or the XRPL Foundation.
+
+**Scope:** candidate payment-channel migration invariants, not a production implementation or a confirmed vulnerability. No mainnet changes or network requests. Python 3.10+, standard library only.
+
+## Start here
+
+| Resource | Purpose |
+| --- | --- |
+| [QSOC companion proposal](XLS-QSOC-Companion-Proposal.md) | Candidate claim continuity policy, with alternatives and limitations |
+| [Test matrix](test-matrix.csv) | Model coverage and pending native regression cases |
+| [Engineering roadmap](ROADMAP.md) | Maintainer alignment, native baseline, comparison and upstream contribution |
+| [Contributing](CONTRIBUTING.md) | Reproduction, evidence and review requirements |
+| [License](LICENSE) | ISC |
+
+The [first CI run](https://github.com/erickvaughn/xrpl-qmit/actions/runs/48947483023) passed on Python 3.10, 3.11, 3.12, 3.13 and 3.14. These are five executions of the same model suite, not five independent cryptographic validations.
 
 ## Run
 
