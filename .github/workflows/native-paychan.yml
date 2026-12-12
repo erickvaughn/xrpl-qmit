@@ -1,0 +1,41 @@
+name: Native PayChan regression
+
+on:
+  push:
+    branches: [codex/native-paychan-regression]
+    paths: ['native/**', '.github/workflows/native-paychan.yml']
+  pull_request:
+    paths: ['native/**', '.github/workflows/native-paychan.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-paychan-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  baseline-and-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    container:
+      # XRPLF's sha-235164e toolchain image, pinned to its manifest digest.
+      image: ghcr.io/xrplf/xrpld/nix-ubuntu@sha256:e89aba53a27fa89d28fc6c92be3300a0e7e1463e16d9a18da64efc059a2883b6
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build baseline and run native regression
+        run: bash native/run-paychan.sh
+      - name: Upload reproduction logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-paychan-${{ github.sha }}
+          path: native-results/
+          retention-days: 30
+          if-no-files-found: warn
