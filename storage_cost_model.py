@@ -2,7 +2,9 @@
 
 Source: XRPLF disk-space impact study, measured 2026-12-04.
 Decimal bytes, using rounded published values. All calculations describe
-additional retained storage over a chosen interval, not existing history.
+illustrative growth over a chosen interval, not existing history. Each
+publication represents a distinct newly published key; full-history
+retention keeps its historical state even after removal from live state.
 """
 from dataclasses import dataclass
 from fractions import Fraction
@@ -56,8 +58,7 @@ class OVScenario:
 
     @property
     def incremental_full_history_storage(self):
-        return (self.transaction_history + self.publication_history
-                + self.net_live_state_change)
+        return self.transaction_history + self.publications * OV_FULL_BYTES
 
     def savings_vs_inline(self, scheme):
         if scheme not in ("ml_dsa_44_inline", "falcon_512_inline"):
@@ -65,17 +66,13 @@ class OVScenario:
         return self.days * DAILY[scheme] - self.incremental_full_history_storage
 
 
-def break_even_publications_per_day(scheme, retained_fraction):
-    """Continuous threshold for net state growth per publication in [0,1].
+def break_even_publications_per_day(scheme):
+    """Continuous threshold at the study's rounded per-key estimate.
 
-    No starting-state deletions; no additional overhead. Equality means
-    equal modeled growth, not equal actual storage or cryptographic merit.
+    Assumes distinct newly published keys, constant traffic and retained
+    publication and historical key state. Other ledger-state versions,
+    indexes, database overhead and pruning are outside this model.
     """
     if scheme not in ("ml_dsa_44_inline", "falcon_512_inline"):
         raise ValueError("comparison requires an inline study scenario")
-    if not isinstance(retained_fraction, (int, Fraction)) or isinstance(retained_fraction, bool):
-        raise ValueError("use an integer or Fraction")
-    if not 0 <= retained_fraction <= 1:
-        raise ValueError("retained fraction out of range")
-    return Fraction(DAILY[scheme] - DAILY["ov_ip_reference"],
-                    OV_HISTORY_BYTES + retained_fraction * OV_LIVE_BYTES)
+    return Fraction(DAILY[scheme] - DAILY["ov_ip_reference"], OV_FULL_BYTES)
