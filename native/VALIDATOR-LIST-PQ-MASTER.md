@@ -9,10 +9,15 @@ A synthetic trusted publisher signs successive lists. The first contains a class
 - Initial trust includes both original masters.
 - Replacing the list removes the old master and preserves the unaffected peer.
 - The replacement is trusted only when the algorithm's feature is active.
-- With the feature initially inactive, a subsequent updateTrusted after activation is expected to add the new master without a new list, while preserving the unaffected peer.
+- Falcon: a subsequent updateTrusted after activation is expected to re-evaluate the stored list without a new publication.
+- SHRINCS: distinguish standalone activation from receipt of a fresh signed list under active rules; test both paths separately, with unchanged peer trust.
 - The new signing key is resolved via the actual ManifestCache.
 
-There are 18 explicit expectation sites and two algorithm test cases, each with two initial feature states. The assertions are expectations pending native execution, not results. A new master has a different identity; there is no claim that the old identity survives or that control of two masters is cryptographically linked. The publisher explicitly authorizes the replacement. No proof of quorum or liveness is claimed. This is single-process component verification using synthetic keys, not a network rehearsal or recommendation to rotate before feature activation. In the disabled case the old identity is removed while the new one is not yet trusted; that is a component-level expected result, not a safe operational sequence.
+There are two algorithm test cases, each with two initial feature states, plus an additional refreshed-list transition. The revised assertions remain pending native execution. A new master has a different identity; there is no claim that the old identity survives or that control of two masters is cryptographically linked. The publisher explicitly authorizes the replacement. No proof of quorum or liveness is claimed. This is single-process component verification using synthetic keys, not a network rehearsal or recommendation to rotate before feature activation. In the disabled case the old identity is removed while the new one is not yet trusted; that is a component-level expected result, not a safe operational sequence.
+
+## Verification scope
+
+The original [native run](https://github.com/erickvaughn/xrpl-qmit/actions/runs/49028873385) compiled and executed 39 cases with 8,754 Beast assertions and three failures. The revised test records the algorithm-specific activation behavior rather than treating all algorithms as interchangeable. The original failure remains part of the evidence. The refreshed-list scenario is an unverified expectation until the new native run completes. No network-level or security conclusion is established.
 
 ## Reproduction
 
@@ -24,4 +29,4 @@ docker run --rm -v "$PWD:/work" -w /work \
   bash native/run-validator-list-pq.sh
 ```
 
-The runner verifies the source pin and patch applicability, checks formatting, builds xrpld, and executes xrpl.app.ValidatorList. Native CI pending; no readiness-register promotion. Restore or replace the patched checkout before repeating the run.
+The runner verifies the source pin and patch applicability, checks formatting, builds xrpld, and executes xrpl.app.ValidatorList. Revised native CI pending; no readiness-register promotion. Restore or replace the patched checkout before repeating the run.
