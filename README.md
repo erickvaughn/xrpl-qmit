@@ -34,7 +34,7 @@ python -m unittest -v qsoc_state_model test_qmit shrincs_state_model test_shrinc
 
 `algo_transition_model.py` uses the five AlphaNet key moves from the XRPLF quantum-migration page (updated 7 December 2026) as labels: ML-DSA-44, secp256k1, UOV, secp256k1, Falcon, with SHRINCS marked next. Those moves are validator, publisher, and node keys. The page does not define account `RegularKey`, `SignerList`, or `PaymentChannel` rules. The model advances one ledger index and does not reset the chain. A channel public key created earlier stays in place when the source account's regular key or signer list later changes. A candidate retire policy, not rippled, stops new claim authorization after a real signing-key change and leaves the channel object in place. At rippled `53ec2bd9`, `publicKeyType` accepts only 33-byte keys, so a 49-byte SHRINCS field is rejected and the account is left unchanged. A gate that accepts other lengths is hypothetical and is labeled as such.
 
-The native PayChan patch on main is unchanged. It still covers one classical regular-key rotation for secp256k1 and Ed25519 channel claim keys.
+The native PayChan patch on main is unchanged. It still covers one classical regular-key rotation for secp256k1 and Ed25519 channel claim keys. A companion patch, `native/paychan-pq-alphanet-shrincs.patch`, targets `xrplf/alphanet-shrincs` at `c9e7eeeb5ecf1ddd714aa3af2c01fb8f156d7438`. It keeps a classical channel claim valid after a Falcon, SHRINCS, or UOV regular key or signer list, and it checks inline Falcon and SHRINCS channel keys against a rejected UOV reference. Details are in [native/README.md](native/README.md).
 
 Separate from that pin, the PQ branches carry keys in two ways. Falcon (`xrplf/falcon` at `f8b9b53bea`) and SHRINCS (`xrplf/alphanet-shrincs` at `c9e7eeeb5e`) are inline: 897 bytes with header `0x09`, or 49 bytes with header `0xF7`. Dilithium (PR #8815) and UOV (PR #8825 at `13fdd90817`) publish the key once and put a 21-byte reference in `SigningPubKey`. Their channel and account `MessageKey` fields stay classical. A counter kept only in memory is lost on restart, so counter state belongs in a locked file written before signing. The validator-keys tool does this: it writes a locked counter file first, and uses the stateless path when that file cannot be trusted. A signature refused because `featureQuantumFalcon` or `featureQuantumShrincs` is off, and a reference to a key that is not published yet (`terNO_PUBLISHED_KEY` or `terNO_PQ_KEY`), are both retried as the same bytes. The publish transaction's name already differs across those branches (`PQKeySet` and `PublicKeySet`); the model does not store the numeric type codes.
 
@@ -48,7 +48,7 @@ Funded 10,000; paid 2,000; genuine cumulative claim 6,000. Without a migration p
 
 ## Next engineering tasks (not yet executed)
 
-PR #1 added the native PayChan key-rotation regression on rippled `53ec2bd9`. The Python models do not execute rippled. Native work that the PayChan suite does not already cover is still open.
+PR #1 added the native PayChan key-rotation regression on rippled `53ec2bd9`. The companion patch adds the same claim-continuity checks on `c9e7eeeb5e` for Falcon, SHRINCS, and UOV account keys. The Python models do not execute rippled. A migration policy, a cutoff, and maintainer agreement are still open.
 
 1. Ask maintainers for their current retirement plan and appropriate source commit. Pin that commit, amendment set, and build instructions in the report. Do not treat moving develop as a reproducible baseline.
 2. Reproduce existing PayChan tests in the project's C++ harness. Compare source account rotation with channel public key state; verify actual claim signing and validation, including independent channel key and quantum-enabled branch if available.
@@ -63,8 +63,8 @@ See test-matrix.csv for the initial implementation backlog. Public inventory wor
 - https://github.com/XRPLF/XRPL-Standards/discussions/295 (§3.18.5, reviewed 2026-12-12)
 - https://xrpl.org/docs/references/protocol/transactions/types/paymentchannelclaim
 - https://xrpl.org/docs/references/protocol/ledger-data/ledger-entry-types/paychannel
-- https://github.com/XRPLF/rippled (`53ec2bd9`, `publicKeyType` and `TicketCreate`; the native workflow applies the PayChan patch, the Python tests do not)
+- https://github.com/XRPLF/rippled (`53ec2bd9` for the classical PayChan patch; `c9e7eeeb5ecf1ddd714aa3af2c01fb8f156d7438` on `xrplf/alphanet-shrincs` for the PQ companion. The Python tests do not run rippled.)
 - https://pages.xrpl.foundation/quantum-migration/ (updated 7 December 2026, reviewed 2026-12-12)
 - https://github.com/SHRINCS/shrincs-bip (`SHRINCS.md` v0.2.0)
 
-No audit, live testnet, or confirmed maintainer interest is claimed. The Python models do not run rippled. The native PayChan patch is a separate classical regression, not evidence that QSOC is necessary. The original QSOC specification is included for context; this README supersedes any implication that its anchoring feature is already proven necessary.
+No audit, live testnet, or confirmed maintainer interest is claimed. The Python models do not run rippled. The native PayChan patches are regressions of existing channel rules, not evidence that QSOC is necessary. The original QSOC specification is included for context; this README supersedes any implication that its anchoring feature is already proven necessary.

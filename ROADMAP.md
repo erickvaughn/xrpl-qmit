@@ -19,6 +19,8 @@ Exit criterion: documented reference implementation and test scope; avoid duplic
 
 ## Stage 2: Native baseline and migration tests (pending)
 
+A candidate companion patch for `XRPLF/rippled` `c9e7eeeb5ecf1ddd714aa3af2c01fb8f156d7438` is in `native/`. It exercises existing Falcon, SHRINCS, and UOV payment-channel rules. It is not a maintainer-agreed migration policy.
+
 1. Reproduce existing payment-channel unit tests on the pinned source revision.
 2. Demonstrate the independence of the account signing credential and channel claim key, using only synthetic test accounts.
 3. Record signed cumulative amount versus requested cumulative payout, wrong-channel rejection, partial claim and replay behavior.

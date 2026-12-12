@@ -1,5 +1,5 @@
 ID,Scenario,Expected invariant,Model status,rippled status
-QMIT-01,Rotate source account credential,Channel-specific key does not automatically rotate,Not modeled,Pending
+QMIT-01,Rotate source account credential,Channel-specific key does not automatically rotate,Not modeled,Classical patch on 53ec2bd9; PQ companion patch on c9e7eeeb5e
 QMIT-02,Cutoff C-1 C C+1,No new classical anchor at or after C,Pass,Pending
 QMIT-03,Cumulative amount bounds,No redemption above ceiling or funded amount,Pass,Pending
 QMIT-04,Replay and partial claim,Delivered balance advances once,Pass,Pending
@@ -23,9 +23,9 @@ QMIT-21,Shared RegularKey SignerList claims and tickets,One key has one counter 
 QMIT-22,Unbalanced budget 32 and 256,Further signatures use the stateless path under the same 48-byte key,Pass,Not a rippled test
 QMIT-23,Compromise and retirement,Both paths stop until a new key exists; a verifier still accepts an old signature,Pass,Not a rippled test
 QMIT-24,Five labelled algorithm moves without a chain reset,Ledger index advances; non-33-byte account keys are rejected at the pinned commit,Pass,Not a rippled test
-QMIT-25,PayChannel public key across later account rotations,Creation key survives unless the candidate retire policy stops new claims,Pass (model). Native suite already covers one classical rotation,No new native case
+QMIT-25,PayChannel public key across later account rotations,Creation key survives unless the candidate retire policy stops new claims,Pass (model). Native suite already covers one classical rotation,PQ companion on c9e7eeeb5e: Falcon SHRINCS and UOV regular key and signer list
 QMIT-26,33-byte classical key vs 49-byte SHRINCS field,publicKeyType at 53ec2bd9 accepts only 33-byte keys,Pass (model of that check),Not added to the native patch
 QMIT-27,Memory-only counter state,A restart or second instance of one key repeats a counter; verification does not see it,Pass,Not a rippled test
 QMIT-28,validator-keys counter file,Missing mismatched or locked state signs stateless; the next counter is written first,Pass,Not a rippled test
-QMIT-29,Inline Falcon and SHRINCS vs published Dilithium and UOV,Channel and MessageKey stay classical for published keys; inline keys use the listed fields,Pass,Not a rippled test
+QMIT-29,Inline Falcon and SHRINCS vs published Dilithium and UOV,Channel and MessageKey stay classical for published keys; inline keys use the listed fields,Pass,Companion patch: inline Falcon and SHRINCS PayChan; UOV reference rejected on create
 QMIT-30,Amendment off and unpublished key reference,The same signed blob applies after the amendment or after publication; neither miss is cached as bad,Pass,Not a rippled test
