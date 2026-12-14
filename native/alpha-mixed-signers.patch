@@ -1,0 +1,67 @@
+diff --git a/src/test/app/MultiSign_test.cpp b/src/test/app/MultiSign_test.cpp
+index f0241a0..046dada 100644
+--- a/src/test/app/MultiSign_test.cpp
++++ b/src/test/app/MultiSign_test.cpp
+@@ -1581,6 +1581,54 @@ public:
+         }
+     }
+ 
++    void
++    testAlphaMixedSigners(FeatureBitset features)
++    {
++        using namespace jtx;
++        testcase("QMIT AlphaNet mixed signer quorum");
++        Env env{*this, features};
++        Account const owner{"mixedOwner"};
++        Account const recipient{"mixedRecipient"};
++        Account const classic{"mixedClassic", KeyType::Secp256k1};
++        Account const falcon{"mixedFalcon", KeyType::Falcon};
++        Account const ml{"mixedMl", KeyType::MLDSA65};
++        Account const slh{"mixedSlh", KeyType::Sphincs};
++        env.fund(XRP(1000), owner, recipient);
++        env.close();
++
++        env(signers(owner, 4, {{classic, 1}, {falcon, 1}, {ml, 1}, {slh, 1}}));
++        env.close();
++        auto const baseFee = env.current()->fees().base;
++        auto const seq = env.seq(owner);
++        auto const before = env.balance(owner);
++
++        testcase("QMIT AlphaNet short quorum");
++        env(pay(owner, recipient, XRP(1)),
++            Msig(classic, falcon, ml),
++            Fee(4 * baseFee),
++            Ter(tefBAD_QUORUM));
++        env.close();
++        BEAST_EXPECT(env.seq(owner) == seq);
++        BEAST_EXPECT(env.balance(owner) == before);
++        BEAST_EXPECT(env.balance(recipient) == XRP(1000));
++
++        testcase("QMIT AlphaNet duplicate signer");
++        env(pay(owner, recipient, XRP(1)),
++            Msig(classic, falcon, ml, ml),
++            Fee(5 * baseFee),
++            Rpc("invalidTransaction", "fails local checks: Duplicate Signers not allowed."));
++        env.close();
++        BEAST_EXPECT(env.seq(owner) == seq);
++        BEAST_EXPECT(env.balance(owner) == before);
++        BEAST_EXPECT(env.balance(recipient) == XRP(1000));
++
++        testcase("QMIT AlphaNet full quorum");
++        env(pay(owner, recipient, XRP(1)), Msig(classic, falcon, ml, slh), Fee(5 * baseFee));
++        env.close();
++        BEAST_EXPECT(env.seq(owner) == seq + 1);
++        BEAST_EXPECT(env.balance(recipient) == XRP(1001));
++    }
++
+     void
+     testAll(FeatureBitset features)
+     {
+@@ -1611,6 +1659,7 @@ public:
+         auto const all = testableAmendments();
+ 
+         testAll(all);
++        testAlphaMixedSigners(all);
+ 
+         testSignerListSetFlags(all - fixInvalidTxFlags);
+         testSignerListSetFlags(all);
