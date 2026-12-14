@@ -311,7 +311,7 @@ class UpstreamKeyCarriage(unittest.TestCase):
         self.assertNotEqual(PUBLISH_NAMES['8815'], PUBLISH_NAMES['8825'])
         self.assertFalse(hasattr(World, 'tx_type'))
 
-    def test_amendment_off_is_not_cached_as_a_bad_signature(self):
+    def test_amendment_off_signature_is_retryable(self):
         for family in (Family.FALCON_512, Family.SHRINCS):
             with self.subTest(family=family):
                 blob = Blob('blob-1', family, b'pay')
@@ -350,7 +350,7 @@ class UpstreamKeyCarriage(unittest.TestCase):
         blob = Blob('forged', Family.FALCON_512, b'nope')
         ledger = OpenLedger(sequence=1).enable(AMENDMENT_FOR[Family.FALCON_512])
         ledger = ledger.remember_bad(blob.blob_id)
-        with self.assertRaisesRegex(Reject, 'cached bad signature'):
+        with self.assertRaisesRegex(Reject, 'signature refused permanently'):
             ledger.submit(blob)
         self.assertEqual(ledger.sequence, 1)
 

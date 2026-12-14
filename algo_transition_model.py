@@ -555,7 +555,7 @@ class OpenLedger:
 
     def submit(self, blob):
         if blob.blob_id in self.bad:
-            raise Reject('cached bad signature')
+            raise Reject('signature refused permanently')
         if blob.family in AMENDMENT_FOR and AMENDMENT_FOR[blob.family] not in self.amendments:
             return self, LOCAL_INVALID_SIGNATURE
         if blob.key_ref is not None and blob.key_ref not in self.published:

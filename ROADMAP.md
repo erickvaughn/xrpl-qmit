@@ -3,7 +3,7 @@
 ## Stage 0: Reproducible model (completed)
 
 - [x] Candidate QSOC specification and Python state model.
-- [x] 63 model-level unit tests, including 2,145 bounded claim/amount cases. The SHRINCS signer-state model and the algorithm-transition model are included. They are not rippled tests.
+- [x] 62 model-level unit tests, including 2,145 bounded claim/amount cases. The SHRINCS signer-state model and the algorithm-transition model are included. They are not rippled tests.
 - [x] Initial 16-row regression matrix.
 - [x] ISC license and automated CI across Python 3.10–3.14.
 - [x] [First successful CI run](https://github.com/erickvaughn/xrpl-qmit/actions/runs/48947483023).

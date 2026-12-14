@@ -1,6 +1,6 @@
 # Durable signer-state reference adapter
 
-Status: offline defensive reference code for local process and crash testing. It performs no cryptographic signing and is not production wallet software. No upstream vulnerability details or reproduction are included.
+Status: offline defensive reference code for local process and crash testing. It performs no cryptographic signing and is not production wallet software.
 
 ## Design
 

@@ -26,7 +26,7 @@ The [first CI run](https://github.com/erickvaughn/xrpl-qmit/actions/runs/4894748
 python -m unittest -v qsoc_state_model test_qmit shrincs_state_model test_shrincs_state algo_transition_model test_algo_transition
 ```
 
-63 unit tests, including 2,145 bounded claim/amount combinations in one test. The older 12 QSOC tests are preserved. These are model-level tests, not rippled regression tests. The QSOC model abstracts signatures, account policy, expiry, and closure into boolean inputs. The comparison (`test_illustrative_arithmetic_only`) checks arithmetic only; it does not execute competing policy paths, reopen channels, benchmark performance, or simulate real users. DepositAuth coverage distinguishes destination-submitted claims from source-submitted payments using abstract flags; credential lookup and amendment-specific behavior require native tests.
+62 unit tests, including 2,145 bounded claim/amount combinations in one test. The older 12 QSOC tests are preserved. These are model-level tests, not rippled regression tests. The QSOC model abstracts signatures, account policy, expiry, and closure into boolean inputs. The comparison (`test_illustrative_arithmetic_only`) checks arithmetic only; it does not execute competing policy paths, reopen channels, benchmark performance, or simulate real users. DepositAuth coverage distinguishes destination-submitted claims from source-submitted payments using abstract flags; credential lookup and amendment-specific behavior require native tests.
 
 ## Signer state and algorithm transitions
 
