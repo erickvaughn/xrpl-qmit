@@ -1,5 +1,7 @@
 ID,Scenario,Expected invariant,Model status,rippled status
 QMIT-01,Rotate source account credential,Channel-specific key does not automatically rotate,Not modeled,Observed channel-rule pass (not a policy test). Classical run 48990891726 on 53ec2bd9. PQ run 49011570540 on c9e7eeeb5e
+QMIT-31,Mixed quorum replaces signer list with master disabled,Removed signer and insufficient quorum fail while new quorum can restore master,Not modeled,Pending native MultiSign at 5f17c29
+QMIT-32,Falcon regular key replaced by ML-DSA-65,Old key loses authority while replacement and master retain access,Not modeled,Pending native MultiSign at 5f17c29
 QMIT-02,Cutoff C-1 C C+1,No new classical anchor at or after C,Pass,Pending
 QMIT-03,Cumulative amount bounds,No redemption above ceiling or funded amount,Pass,Pending
 QMIT-04,Replay and partial claim,Delivered balance advances once,Pass,Pending
