@@ -89,7 +89,7 @@
       "current_evidence": "model",
       "status": "partial",
       "references": [
-        "test_algo_transition.py::test_amendment_off_is_not_cached_as_a_bad_signature"
+        "test_algo_transition.py::test_amendment_off_signature_is_retryable"
       ],
       "limitations": "Modeled gate; actual engine and SDK parity pending."
     },

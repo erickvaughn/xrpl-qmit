@@ -64,14 +64,8 @@ case executions plus the 5 added cases. The figure 1,152 counts Beast assertions
 suite execution, not independent security scenarios. The GitHub Actions run of this
 workflow is the public record; this local result is not.
 
-One detail the run showed: an amendment-gated PQ signer and a PQ signature that fails to
-verify both stop at the submit RPC local checks, but with different messages. The gated
-case reports the generic "Invalid signature." and the failed verification names the signer
-account.
-
 ## What this does not claim
 
-No vulnerability, no new ledger object, no retire policy or cutoff, no classical-signature
-retirement, no `lsfForceQuantum`, and no live-network behavior. UOV signers are not part of
-this patch; upstream `UOVKey_test` covers a mixed UOV quorum. Passing tests are not a
+No new ledger object, no retire policy or cutoff, no classical-signature
+retirement, no `lsfForceQuantum`, and no live-network behavior. Passing tests are not a
 system-wide security guarantee.
