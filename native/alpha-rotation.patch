@@ -1,0 +1,126 @@
+diff --git a/src/test/app/MultiSign_test.cpp b/src/test/app/MultiSign_test.cpp
+index f0241a0..555d9df 100644
+--- a/src/test/app/MultiSign_test.cpp
++++ b/src/test/app/MultiSign_test.cpp
+@@ -35,6 +35,7 @@
+ #include <xrpl/protocol/Feature.h>
+ #include <xrpl/protocol/Indexes.h>
+ #include <xrpl/protocol/KeyType.h>
++#include <xrpl/protocol/LedgerFormats.h>
+ #include <xrpl/protocol/SField.h>
+ #include <xrpl/protocol/STArray.h>
+ #include <xrpl/protocol/STTx.h>
+@@ -1581,6 +1582,104 @@ public:
+         }
+     }
+ 
++    void
++    testAlphaRotation(FeatureBitset features)
++    {
++        using namespace jtx;
++        testcase("QMIT rotation original quorum");
++        Env env{*this, features};
++        Account const owner{"rotationOwner"};
++        Account const bob{"rotationRecipient"};
++        Account const classic{"rotationClassic", KeyType::Secp256k1};
++        Account const fal{"rotationFal", KeyType::Falcon};
++        Account const ml{"rotationMl", KeyType::MLDSA65};
++        Account const slh{"rotationSlh", KeyType::Sphincs};
++        env.fund(XRP(1000), owner, bob);
++        env.close();
++        auto const fee = env.current()->fees().base;
++
++        env(signers(owner, 2, {{classic, 1}, {fal, 1}}));
++        env.close();
++        env(fset(owner, asfDisableMaster), Sig(owner));
++        env.close();
++        env(pay(owner, bob, XRP(1)), Msig(classic, fal), Fee(3 * fee));
++        env.close();
++        BEAST_EXPECT(env.balance(bob) == XRP(1001));
++
++        testcase("QMIT rotation replace list");
++        env(signers(owner, 3, {{fal, 1}, {ml, 1}, {slh, 1}}), Msig(classic, fal), Fee(3 * fee));
++        env.close();
++        auto const list = env.le(keylet::signerList(owner.id()));
++        if (!BEAST_EXPECT(list))
++            return;
++        BEAST_EXPECT(list->getFieldU32(sfSignerQuorum) == 3);
++        BEAST_EXPECT(list->getFieldArray(sfSignerEntries).size() == 3);
++        BEAST_EXPECT(env.le(owner)->isFlag(lsfDisableMaster));
++        auto const seq = env.seq(owner);
++        auto const balance = env.balance(owner);
++
++        testcase("QMIT rotation retired and short quorums");
++        env(pay(owner, bob, XRP(1)), Msig(classic, fal), Fee(3 * fee), Ter(tefBAD_SIGNATURE));
++        env.close();
++        env(pay(owner, bob, XRP(1)), Msig(fal, ml), Fee(3 * fee), Ter(tefBAD_QUORUM));
++        env.close();
++        env(pay(owner, bob, XRP(1)), Sig(owner), Ter(tefMASTER_DISABLED));
++        env.close();
++        BEAST_EXPECT(env.seq(owner) == seq);
++        BEAST_EXPECT(env.balance(owner) == balance);
++        BEAST_EXPECT(env.balance(bob) == XRP(1001));
++
++        testcase("QMIT rotation restore master by quorum");
++        env(fclear(owner, asfDisableMaster), Msig(fal, ml, slh), Fee(4 * fee));
++        env.close();
++        BEAST_EXPECT(!env.le(owner)->isFlag(lsfDisableMaster));
++        env(pay(owner, bob, XRP(1)), Sig(owner));
++        env.close();
++        BEAST_EXPECT(env.seq(owner) == seq + 2);
++        BEAST_EXPECT(env.balance(bob) == XRP(1002));
++    }
++
++    void
++    testAlphaRegularKey(FeatureBitset features)
++    {
++        using namespace jtx;
++        testcase("QMIT regular key Falcon control");
++        Env env{*this, features};
++        Account const owner{"regularOwner"};
++        Account const bob{"regularRecipient"};
++        Account const fal{"regularFal", KeyType::Falcon};
++        Account const ml{"regularMl", KeyType::MLDSA65};
++        env.fund(XRP(1000), owner, bob);
++        env.close();
++        env(regkey(owner, fal), Sig(owner));
++        env.close();
++        BEAST_EXPECT(env.le(owner)->getAccountID(sfRegularKey) == fal.id());
++        env(pay(owner, bob, XRP(1)), Sig(fal));
++        env.close();
++        BEAST_EXPECT(env.balance(bob) == XRP(1001));
++
++        testcase("QMIT regular key replace Falcon");
++        env(regkey(owner, ml), Sig(owner));
++        env.close();
++        BEAST_EXPECT(env.le(owner)->getAccountID(sfRegularKey) == ml.id());
++        auto const seq = env.seq(owner);
++        auto const balance = env.balance(owner);
++        env(pay(owner, bob, XRP(1)), Sig(fal), Ter(tefBAD_AUTH));
++        env.close();
++        BEAST_EXPECT(env.seq(owner) == seq);
++        BEAST_EXPECT(env.balance(owner) == balance);
++        BEAST_EXPECT(env.balance(bob) == XRP(1001));
++
++        testcase("QMIT regular key replacement and master");
++        env(pay(owner, bob, XRP(1)), Sig(ml));
++        env.close();
++        env(pay(owner, bob, XRP(1)), Sig(owner));
++        env.close();
++        BEAST_EXPECT(env.seq(owner) == seq + 2);
++        BEAST_EXPECT(env.balance(bob) == XRP(1003));
++        BEAST_EXPECT(env.le(owner)->getAccountID(sfRegularKey) == ml.id());
++    }
++
+     void
+     testAll(FeatureBitset features)
+     {
+@@ -1611,6 +1710,8 @@ public:
+         auto const all = testableAmendments();
+ 
+         testAll(all);
++        testAlphaRotation(all);
++        testAlphaRegularKey(all);
+ 
+         testSignerListSetFlags(all - fixInvalidTxFlags);
+         testSignerListSetFlags(all);
