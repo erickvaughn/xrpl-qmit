@@ -68,3 +68,24 @@ See test-matrix.csv for the initial implementation backlog. Public inventory wor
 - https://github.com/SHRINCS/shrincs-bip (`SHRINCS.md` v0.2.0)
 
 No audit, live testnet, or confirmed maintainer interest is claimed. The Python models do not run rippled. The native PayChan patches are regressions of existing channel rules, not evidence that QSOC is necessary. The original QSOC specification is included for context; this README supersedes any implication that its anchoring feature is already proven necessary.
+
+## Public evidence index
+
+Merged work through [179ca03](https://github.com/erickvaughn/xrpl-qmit/tree/179ca039649299e2bae5b220dfe7859906c1f916). Each linked run passed with zero failures. Native totals include upstream cases and count Beast assertions separately. Python totals refer to one matrix job or the named module. Runs overlap, so do not sum them.
+
+| PR | Scope | Actions run | Observed counts | Limit |
+| --- | --- | --- | --- | --- |
+| [#1](https://github.com/erickvaughn/xrpl-qmit/pull/1) | Classical PayChan | [48990891726](https://github.com/erickvaughn/xrpl-qmit/actions/runs/48990891726) | 27 / 1,953 baseline, 31 / 2,537 patched | develop 53ec2bd9 only |
+| [#2](https://github.com/erickvaughn/xrpl-qmit/pull/2) | Signer lifecycle and algorithm transitions | [49004102865](https://github.com/erickvaughn/xrpl-qmit/actions/runs/49004102865) | 63 Python suite tests | Model only |
+| [#3](https://github.com/erickvaughn/xrpl-qmit/pull/3) | Batch key rotation | [49005710890](https://github.com/erickvaughn/xrpl-qmit/actions/runs/49005710890) | 87 Python suite tests | Synthetic keys |
+| [#4](https://github.com/erickvaughn/xrpl-qmit/pull/4) | PQ PayChan | [49020864372](https://github.com/erickvaughn/xrpl-qmit/actions/runs/49020864372) | 55 / 3,665 | No retirement policy |
+| [#5](https://github.com/erickvaughn/xrpl-qmit/pull/5) | Durable signer state | [49007087177](https://github.com/erickvaughn/xrpl-qmit/actions/runs/49007087177) | 113 Python suite tests | Local synthetic state |
+| [#6](https://github.com/erickvaughn/xrpl-qmit/pull/6) | Readiness register | [49008791435](https://github.com/erickvaughn/xrpl-qmit/actions/runs/49008791435) | 10 checker tests plus 113 suite tests | Structure only |
+| [#7](https://github.com/erickvaughn/xrpl-qmit/pull/7) | Storage sensitivity | [49014852757](https://github.com/erickvaughn/xrpl-qmit/actions/runs/49014852757) | 10 module tests | Illustrative sizes |
+| [#8](https://github.com/erickvaughn/xrpl-qmit/pull/8) | Migration evidence | [49021571549](https://github.com/erickvaughn/xrpl-qmit/actions/runs/49021571549) | 20 module tests | No hash recomputation |
+| [#9](https://github.com/erickvaughn/xrpl-qmit/pull/9) | STValidation | [49021486659](https://github.com/erickvaughn/xrpl-qmit/actions/runs/49021486659) | 8 / 235 | Positive round trip only |
+| [#10](https://github.com/erickvaughn/xrpl-qmit/pull/10) | Manifest | [49022124602](https://github.com/erickvaughn/xrpl-qmit/actions/runs/49022124602) | 32 / 668 | Fixed master, component only |
+| [#11](https://github.com/erickvaughn/xrpl-qmit/pull/11) | ValidatorList | [49155553660](https://github.com/erickvaughn/xrpl-qmit/actions/runs/49155553660) | 39 / 8,761 | Publisher-authorized replacement only |
+| [#12](https://github.com/erickvaughn/xrpl-qmit/pull/12) | MultiSign | [49041974174](https://github.com/erickvaughn/xrpl-qmit/actions/runs/49041974174) | 27 / 1,152 | Selected mixed quorums |
+
+Native pairs are cases / assertions. The PQ suites (#4, #9, #10, #11 and #12) ran separately at [c9e7eeeb5e](https://github.com/XRPLF/rippled/tree/c9e7eeeb5ecf1ddd714aa3af2c01fb8f156d7438). No result here demonstrates network readiness. See the [readiness register](readiness/README.md) for acceptance requirements.
