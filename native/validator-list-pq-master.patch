@@ -1,0 +1,160 @@
+diff --git a/src/test/app/ValidatorList_test.cpp b/src/test/app/ValidatorList_test.cpp
+--- a/src/test/app/ValidatorList_test.cpp
++++ b/src/test/app/ValidatorList_test.cpp
+@@ -31,6 +31,7 @@
+ #include <xrpl/protocol/SField.h>
+ #include <xrpl/protocol/STObject.h>
+ #include <xrpl/protocol/SecretKey.h>
++#include <xrpl/protocol/Seed.h>
+ #include <xrpl/protocol/Serializer.h>
+ #include <xrpl/protocol/Sign.h>
+ #include <xrpl/protocol/UintTypes.h>
+@@ -4649,6 +4650,140 @@
+         }
+     }
+ 
++    void
++    testInlinePqValidatorMasterReplacement()
++    {
++        using namespace std::chrono_literals;
++        jtx::Env env{*this};
++        auto const publisher = randomKeyPair(KeyType::Ed25519);
++        auto const publisherSigning = randomKeyPair(KeyType::Secp256k1);
++        auto const manifest = base64Encode(makeManifestString(
++            publisher.first, publisher.second, publisherSigning.first, publisherSigning.second, 1));
++        auto const oldMaster = randomKeyPair(KeyType::Secp256k1);
++        auto const oldSigning = randomKeyPair(KeyType::Secp256k1);
++        Validator const oldValidator{
++            .masterPublic = oldMaster.first,
++            .signingPublic = oldSigning.first,
++            .manifest = base64Encode(makeManifestString(
++                oldMaster.first, oldMaster.second, oldSigning.first, oldSigning.second, 1)),
++        };
++        auto const other = randomValidator();
++        auto const validUntil = (env.timeKeeper().now() + 3600s).time_since_epoch().count();
++
++        for (auto const type : {KeyType::Falcon, KeyType::Shrincs})
++        {
++            bool const falcon = type == KeyType::Falcon;
++            testcase << "master replacement with " << (falcon ? "Falcon" : "SHRINCS");
++            auto const newMaster = randomKeyPair(type);
++            auto const newSecret = generateValidatorSecretKey(type, randomSeed());
++            auto const newSigning = derivePublicKey(type, newSecret);
++            Validator const replacement{
++                .masterPublic = newMaster.first,
++                .signingPublic = newSigning,
++                .manifest = base64Encode(makeManifestString(
++                    newMaster.first, newMaster.second, newSigning, newSecret, 1)),
++            };
++
++            for (bool const enabled : {false, true})
++            {
++                std::unordered_set<UInt256, beast::Uhash<>> presets;
++                if (enabled)
++                    presets.insert(falcon ? featureQuantumFalcon : featureQuantumShrincs);
++                Rules const rules{presets};
++                ManifestCache validatorManifests;
++                ManifestCache publisherManifests;
++                ValidatorList trustedKeys(
++                    validatorManifests,
++                    publisherManifests,
++                    env.app().getTimeKeeper(),
++                    env.app().config().legacy(Sections::kDatabasePath),
++                    env.journal);
++                BEAST_EXPECT(trustedKeys.load({}, {}, {strHex(publisher.first)}));
++
++                auto const apply = [&](std::string const& blob, Rules const& listRules) {
++                    return trustedKeys
++                        .applyLists(
++                            listRules,
++                            manifest,
++                            2,
++                            {{.blob = blob,
++                              .signature = signList(blob, publisherSigning),
++                              .manifest = {}}},
++                            "inline-pq-master.test")
++                        .bestDisposition();
++                };
++                auto const update = [&](bool active) {
++                    return trustedKeys.updateTrusted(
++                        {},
++                        env.timeKeeper().now(),
++                        env.app().getOPs(),
++                        env.app().getOverlay(),
++                        env.app().getHashRouter(),
++                        false,
++                        false,
++                        falcon && active,
++                        !falcon && active);
++                };
++
++                BEAST_EXPECT(
++                    apply(makeList({oldValidator, other}, 1, validUntil), rules) ==
++                    ListDisposition::Accepted);
++                auto changes = update(enabled);
++                BEAST_EXPECT(changes.added == asNodeIDs({oldMaster.first, other.masterPublic}));
++                BEAST_EXPECT(trustedKeys.trusted(oldMaster.first));
++                BEAST_EXPECT(trustedKeys.trusted(other.masterPublic));
++
++                BEAST_EXPECT(
++                    apply(makeList({replacement, other}, 2, validUntil), rules) ==
++                    ListDisposition::Accepted);
++                changes = update(enabled);
++                BEAST_EXPECT(changes.removed == asNodeIDs({oldMaster.first}));
++                BEAST_EXPECT(
++                    changes.added == (enabled ? asNodeIDs({newMaster.first}) : HashSet<NodeID>{}));
++                BEAST_EXPECT(!trustedKeys.trusted(oldMaster.first));
++                BEAST_EXPECT(trustedKeys.trusted(other.masterPublic));
++                BEAST_EXPECT(trustedKeys.trusted(newMaster.first) == enabled);
++                BEAST_EXPECT(
++                    (validatorManifests.getSigningKey(newMaster.first) == newSigning) == enabled);
++
++                if (!enabled)
++                {
++                    changes = update(true);
++                    // The pinned implementation rebuilds stored lists for Falcon, but
++                    // not for standalone SHRINCS activation. Keep both behaviors explicit.
++                    BEAST_EXPECT(
++                        changes.added ==
++                        (falcon ? asNodeIDs({newMaster.first}) : HashSet<NodeID>{}));
++                    BEAST_EXPECT(changes.removed.empty());
++                    BEAST_EXPECT(trustedKeys.trusted(newMaster.first) == falcon);
++                    BEAST_EXPECT(!trustedKeys.trusted(oldMaster.first));
++                    BEAST_EXPECT(trustedKeys.trusted(other.masterPublic));
++                    BEAST_EXPECT(
++                        validatorManifests.getSigningKey(newMaster.first) ==
++                        (falcon ? newSigning : newMaster.first));
++
++                    if (!falcon)
++                    {
++                        std::unordered_set<UInt256, beast::Uhash<>> const activePresets{
++                            featureQuantumShrincs};
++                        Rules const activeRules{activePresets};
++                        BEAST_EXPECT(
++                            apply(makeList({replacement, other}, 3, validUntil), activeRules) ==
++                            ListDisposition::Accepted);
++                        changes = update(true);
++                        BEAST_EXPECT(changes.added == asNodeIDs({newMaster.first}));
++                        BEAST_EXPECT(changes.removed.empty());
++                        BEAST_EXPECT(trustedKeys.trusted(newMaster.first));
++                        BEAST_EXPECT(!trustedKeys.trusted(oldMaster.first));
++                        BEAST_EXPECT(trustedKeys.trusted(other.masterPublic));
++                        BEAST_EXPECT(
++                            validatorManifests.getSigningKey(newMaster.first) == newSigning);
++                    }
++                }
++            }
++        }
++    }
++
+     void
+     testUovDelistedKeyReleased()
+     {
+@@ -5541,6 +5676,7 @@
+         testQuantumUovLists();
+         testUovValidatorManifestInList();
+         testUovValidatorMaster();
++        testInlinePqValidatorMasterReplacement();
+         testUovListingGate();
+         testUovRetrustedKeyRetained();
+         testUovDelistedKeyReleased();
