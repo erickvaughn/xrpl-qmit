@@ -34,3 +34,7 @@ jobs:
         run: |
           python readiness/check.py
           python -m unittest -v readiness.test_check
+      - name: Validate scoped evidence supplement
+        run: |
+          python readiness/check_evidence.py
+          python -m unittest -v readiness.test_evidence

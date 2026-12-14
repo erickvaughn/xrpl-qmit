@@ -1,0 +1,194 @@
+{
+  "schema_version": 1,
+  "scope": "Supplement only; all readiness criteria remain open",
+  "register_commit": "179ca039649299e2bae5b220dfe7859906c1f916",
+  "records": [
+    {
+      "pr": 4,
+      "kind": "native",
+      "commit": "761788eb7dc34fa0876dc4cc63df610e6ebbaae2",
+      "upstream": "c9e7eeeb5ecf1ddd714aa3af2c01fb8f156d7438",
+      "run": 49020864372,
+      "job": 150781919110,
+      "suite": "xrpl.app.PayChan",
+      "cases": 55,
+      "checks": 3665,
+      "failures": 0,
+      "added_cases": 25,
+      "criteria": [
+        {
+          "id": "AUTH-01",
+          "level": "partial"
+        },
+        {
+          "id": "AUTH-03",
+          "level": "partial"
+        },
+        {
+          "id": "AGIL-01",
+          "level": "partial"
+        },
+        {
+          "id": "OBLG-02",
+          "level": "partial"
+        }
+      ],
+      "scope": "Regular-key and signer-list rotation with independent channel claims; inline key-form checks.",
+      "limits": "Existing obligation continuity only; no complete obligation inventory, retirement policy, or cutoff."
+    },
+    {
+      "pr": 7,
+      "kind": "model",
+      "commit": "91779b8c1b121f1b1afd06a19a1d1ee69f2a67ad",
+      "upstream": null,
+      "run": 49014852757,
+      "job": 150762436190,
+      "suite": "test_storage_cost",
+      "cases": 10,
+      "checks": null,
+      "failures": 0,
+      "added_cases": null,
+      "criteria": [
+        {
+          "id": "AGIL-04",
+          "level": "minimal"
+        }
+      ],
+      "scope": "Storage-cost sensitivity arithmetic.",
+      "limits": "Illustrative rounded inputs; no measured deployment costs."
+    },
+    {
+      "pr": 8,
+      "kind": "tooling",
+      "commit": "ee6c8bede36e708cebdb9f283464c63f49d3392c",
+      "upstream": null,
+      "run": 49021571549,
+      "job": 150784211624,
+      "suite": "test_migration_evidence",
+      "cases": 20,
+      "checks": null,
+      "failures": 0,
+      "added_cases": null,
+      "criteria": [
+        {
+          "id": "HIST-04",
+          "level": "minimal"
+        }
+      ],
+      "scope": "Structural validation of evidence records, including a two-row public sample.",
+      "limits": "No ledger hash recomputation, consensus or independent archival provenance; HIST-01 remains uncredited."
+    },
+    {
+      "pr": 9,
+      "kind": "native",
+      "commit": "fe4d0ed6b745e02494d5bed28ad3578b4635c5b2",
+      "upstream": "c9e7eeeb5ecf1ddd714aa3af2c01fb8f156d7438",
+      "run": 49021486659,
+      "job": 150783928410,
+      "suite": "xrpl.protocol.STValidation",
+      "cases": 8,
+      "checks": 235,
+      "failures": 0,
+      "added_cases": 1,
+      "criteria": [
+        {
+          "id": "AGIL-01",
+          "level": "minimal"
+        }
+      ],
+      "scope": "Positive SHRINCS validator-role signature round trip.",
+      "limits": "Synthetic identity lookup, no rotation or trust continuity."
+    },
+    {
+      "pr": 10,
+      "kind": "native",
+      "commit": "239c180ba949eb9243d7242e4573fd6dbf640232",
+      "upstream": "c9e7eeeb5ecf1ddd714aa3af2c01fb8f156d7438",
+      "run": 49022124602,
+      "job": 150786007131,
+      "suite": "xrpl.app.Manifest",
+      "cases": 32,
+      "checks": 668,
+      "failures": 0,
+      "added_cases": 1,
+      "criteria": [
+        {
+          "id": "CONS-01",
+          "level": "partial"
+        },
+        {
+          "id": "CONS-03",
+          "level": "partial"
+        },
+        {
+          "id": "AGIL-01",
+          "level": "partial"
+        }
+      ],
+      "scope": "Mixed signing-key transitions, real ManifestCache resolution, stale replay and revocation.",
+      "limits": "Classical master remains fixed; no network participation or master replacement."
+    },
+    {
+      "pr": 11,
+      "kind": "native",
+      "commit": "480da49ba4dae30286e8d22b4753f10a00f7fbac",
+      "upstream": "c9e7eeeb5ecf1ddd714aa3af2c01fb8f156d7438",
+      "run": 49155553660,
+      "job": 151212129639,
+      "suite": "xrpl.app.ValidatorList",
+      "cases": 39,
+      "checks": 8761,
+      "failures": 0,
+      "added_cases": 2,
+      "criteria": [
+        {
+          "id": "CONS-01",
+          "level": "partial"
+        },
+        {
+          "id": "AGIL-02",
+          "level": "partial"
+        }
+      ],
+      "scope": "Publisher-authorized Falcon and SHRINCS master replacement under feature gates.",
+      "limits": "Component only. No identity equivalence, quorum or liveness measurement."
+    },
+    {
+      "pr": 12,
+      "kind": "native",
+      "commit": "b7ccfed7775b692712f57845740d41db3e87a667",
+      "upstream": "c9e7eeeb5ecf1ddd714aa3af2c01fb8f156d7438",
+      "run": 49041974174,
+      "job": 150850291562,
+      "suite": "xrpl.app.MultiSign",
+      "cases": 27,
+      "checks": 1152,
+      "failures": 0,
+      "added_cases": 5,
+      "criteria": [
+        {
+          "id": "AUTH-01",
+          "level": "partial"
+        },
+        {
+          "id": "AUTH-02",
+          "level": "partial"
+        },
+        {
+          "id": "AUTH-04",
+          "level": "partial"
+        },
+        {
+          "id": "AGIL-01",
+          "level": "partial"
+        },
+        {
+          "id": "AGIL-02",
+          "level": "partial"
+        }
+      ],
+      "scope": "Mixed quorum, weighted rotation, master-disabled alternative authority, signature rejection and one feature gate.",
+      "limits": "No complete indirect authorization inventory, recovery, tickets, UOV in this patch, or live network."
+    }
+  ]
+}
