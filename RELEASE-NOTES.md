@@ -32,6 +32,6 @@ Not a release and not a tag. Model-only additions on top of the v0.1 notes and t
 
 - SHRINCS stateful-counter model: persist-before-sign, reuse detection, and the XRPL cases where account `Sequence` is not that counter.
 - Algorithm-transition model: five AlphaNet-labelled key moves without a chain reset, channel public keys across later account rotations, and the 33-byte versus 49-byte key-field boundary at rippled `53ec2bd9`.
-- 63 Python unit tests. The native PayChan patch is unchanged, so the native workflow is not part of this change.
+- 62 Python unit tests. The native PayChan patch is unchanged, so the native workflow is not part of this change.
 - Follow-up against the PQ branches: inline Falcon and SHRINCS keys, published-once Dilithium and UOV keys, memory-only and file-backed counter state, and the amendment and unpublished-key retries. Transaction type codes are not recorded.
 - Requirements write-up: [SHRINCS-XRPL-Signer-Requirements.md](SHRINCS-XRPL-Signer-Requirements.md).
